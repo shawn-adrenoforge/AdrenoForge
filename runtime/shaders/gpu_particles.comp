@@ -1,0 +1,58 @@
+#version 460
+// Adreno 740 GPU Compute Particle Simulation (12k-18k Rain / Embers / Spirit Fireflies)
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct Particle {
+    vec4 posAndLife;
+    vec4 velAndScale;
+    vec4 color;
+};
+
+layout(std430, set = 0, binding = 0) buffer ParticleBuffer {
+    Particle particles[];
+};
+
+layout(push_constant) uniform SimParams {
+    vec4 gravityAndDt;
+    vec4 boundsMin;
+    vec4 boundsMax;
+    uint maxParticles;
+    float timeSec;
+    uint themeId;
+    uint pad;
+} pc;
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    if (idx >= pc.maxParticles) return;
+
+    vec4 pos = particles[idx].posAndLife;
+    vec4 vel = particles[idx].velAndScale;
+    float dt = pc.gravityAndDt.w;
+
+    if (pc.themeId == 0u) {
+        // Slanted cyberpunk neon rain
+        pos.xyz += vel.xyz * dt;
+        if (pos.y < pc.boundsMin.y) {
+            pos.y = pc.boundsMax.y;
+            pos.x = mix(pc.boundsMin.x, pc.boundsMax.x, fract(sin(float(idx) * 12.9898 + pc.timeSec) * 43758.5453));
+        }
+    } else if (pc.themeId == 1u) {
+        // Swirling rising embers in fantasy crypt
+        float swirl = sin(pc.timeSec * 2.2 + float(idx) * 0.37) * 0.65;
+        pos.x += (vel.x + swirl) * dt;
+        pos.y += vel.y * dt;
+        pos.z += vel.z * dt;
+        if (pos.y > pc.boundsMax.y) {
+            pos.y = pc.boundsMin.y + 0.2;
+        }
+    } else {
+        // Gentle floating fireflies & mist petals in bamboo shrine
+        pos.x += sin(pc.timeSec * 1.4 + float(idx) * 0.23) * 0.55 * dt;
+        pos.y += cos(pc.timeSec * 1.1 + float(idx) * 0.19) * 0.35 * dt;
+        pos.z += sin(pc.timeSec * 0.9 + float(idx) * 0.31) * 0.45 * dt;
+    }
+
+    particles[idx].posAndLife = pos;
+}

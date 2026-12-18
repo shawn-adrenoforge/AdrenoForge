@@ -1,0 +1,14 @@
+{
+  "name": "adrenoforge-tools",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Zero-dependency AdrenoForge CLI, TS-to-Luau transpiler, Adreno budget validator, .agpak packager, and MCP Server",
+  "bin": {
+    "af": "./src/cli.mjs",
+    "af-mcp": "./src/mcp_server.mjs"
+  },
+  "scripts": {
+    "test": "node test/run_tests.mjs",
+    "mcp": "node src/mcp_server.mjs"
+  }
+}

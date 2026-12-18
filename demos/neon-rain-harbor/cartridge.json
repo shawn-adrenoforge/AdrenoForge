@@ -1,0 +1,22 @@
+{
+  "id": "neon-rain-harbor",
+  "title": "Neon Rain Harbor (赛博霓虹雨夜)",
+  "version": "0.1.0",
+  "theme": "cyberpunk_rain_neon",
+  "target_fps": 120,
+  "entry_scene": "scenes/harbor_dock.scene.json",
+  "entry_script": "scripts/main.ts",
+  "controls": {
+    "A": "Jump / Vault",
+    "B": "Cyber Dash",
+    "X": "Katana Slash",
+    "Y": "Overdrive Wave",
+    "L1": "Deflect",
+    "R1": "Grapple"
+  },
+  "sandbox": {
+    "max_memory_mb": 192,
+    "network_access": false,
+    "cloud_save": true
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "crypt_chamber_01",
+  "lighting_preset": "fantasy_torch_crypt",
+  "ppu": 16,
+  "render_budget": {
+    "static_3d_meshes": 240,
+    "sprite_actors": 32,
+    "dynamic_lights": 112,
+    "gpu_particles": 12000,
+    "volumetric_fog": true,
+    "bokeh_dof": true,
+    "planar_water_reflection": false
+  },
+  "camera": {
+    "fov_deg": 36,
+    "pitch_deg": 32,
+    "distance": 14.0,
+    "dof_focus_dist": 14.0
+  },
+  "tiles": [
+    { "asset_id": "crypt_moss_flagstone", "pos": [0, 0, 0], "scale": [14, 1, 10] },
+    { "asset_id": "crypt_arch_pillar", "pos": [-5, 2, -4], "scale": [1.5, 3, 1.5] },
+    { "asset_id": "crypt_brazier_lit", "pos": [3, 0.8, -3], "scale": [1, 1, 1] }
+  ],
+  "actors": [
+    { "id": "player", "asset_id": "sprite_ember_knight", "role": "player", "pos": [-2, 0.5, 0] },
+    { "id": "boss_warden", "asset_id": "sprite_bone_warden_boss", "role": "boss", "pos": [5.5, 0.8, 0] }
+  ],
+  "lights": [
+    { "pos": [3.0, 1.8, -3.0], "color": [1.0, 0.45, 0.12], "radius": 10.0, "intensity": 5.2 },
+    { "pos": [-3.5, 1.8, -3.0], "color": [1.0, 0.52, 0.16], "radius": 9.5, "intensity": 4.8 },
+    { "pos": [5.5, 2.0, 0.0], "color": [0.68, 0.25, 1.0], "radius": 7.5, "intensity": 3.6 }
+  ]
+}

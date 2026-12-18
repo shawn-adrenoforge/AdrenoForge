@@ -1,0 +1,38 @@
+# Build directories & compiled binaries
+build/
+build-android*/
+build-astcenc/
+android_launcher/build/
+dist/
+*.o
+*.a
+*.so
+*.apk
+*.apk.gz
+*.apk.xz
+*.spv
+
+# Signing keystores & local secrets
+*.keystore
+*.jks
+.env
+.env.*
+
+# Heavy upstream third_party git clones (fetched cleanly via scripts/fetch_third_party.sh)
+third_party/astc-encoder/
+third_party/imgui/
+third_party/jolt/
+third_party/luau/
+third_party/meshoptimizer/
+third_party/ozz-animation/
+third_party/recastnavigation/
+
+# OS / Editor / Temp clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.log
+*.tmp
+node_modules/

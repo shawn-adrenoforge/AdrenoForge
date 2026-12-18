@@ -1,0 +1,22 @@
+{
+  "id": "lantern-mist-shrine",
+  "title": "Lantern Mist Shrine (东方像素志怪)",
+  "version": "0.1.0",
+  "theme": "eastern_lantern_mist",
+  "target_fps": 120,
+  "entry_scene": "scenes/shrine_bamboo.scene.json",
+  "entry_script": "scripts/main.ts",
+  "controls": {
+    "A": "Cloud Step Jump",
+    "B": "Shadow Evade",
+    "X": "Spirit Blade",
+    "Y": "Talisman Seal",
+    "L1": "Deflect Parry",
+    "R1": "Lantern Sight"
+  },
+  "sandbox": {
+    "max_memory_mb": 192,
+    "network_access": false,
+    "cloud_save": true
+  }
+}

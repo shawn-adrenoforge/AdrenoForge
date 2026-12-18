@@ -1,0 +1,91 @@
+#version 460
+// Adreno 740 64x64 Compute Tiled Light Culling (Matches Adreno 740 hardware tile size!)
+// Bins up to 128 dynamic point lights into 30x17 = 510 screen tiles (only 65 KB total -> L1/L2 cache resident).
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct PointLight {
+    vec4 posRadius;
+    vec4 colorIntensity;
+};
+
+layout(std140, set = 0, binding = 0) uniform SceneUBO {
+    mat4 viewProj;
+    mat4 invViewProj;
+    vec4 cameraPosAndTime;
+    vec4 ambientColor;
+    vec4 fogColorAndDensity;
+    vec4 dirLightDir;
+    vec4 dirLightColor;
+    vec4 themeParams;
+    uvec4 lightCountAndPad; // x = lightCount, y = tilesX, z = tilesY, w = screenWidth
+    PointLight lights[128];
+} uScene;
+
+struct TileLightList {
+    uint count;
+    uint indices[31];
+};
+
+layout(std430, set = 0, binding = 1) buffer TileLightBuffer {
+    TileLightList tiles[];
+};
+
+shared uint sTileCount;
+shared uint sTileIndices[31];
+
+void main() {
+    uint tileX = gl_WorkGroupID.x;
+    uint tileY = gl_WorkGroupID.y;
+    uint tilesX = uScene.lightCountAndPad.y;
+    uint tilesY = uScene.lightCountAndPad.z;
+    if (tileX >= tilesX || tileY >= tilesY) return;
+
+    if (gl_LocalInvocationIndex == 0u) {
+        sTileCount = 0u;
+    }
+    barrier();
+
+    // Tile bounds in NDC [-1..1]
+    vec2 tileMinNDC = vec2(
+        (float(tileX) / float(tilesX)) * 2.0 - 1.0,
+        (float(tileY) / float(tilesY)) * 2.0 - 1.0
+    );
+    vec2 tileMaxNDC = vec2(
+        (float(tileX + 1u) / float(tilesX)) * 2.0 - 1.0,
+        (float(tileY + 1u) / float(tilesY)) * 2.0 - 1.0
+    );
+
+    uint lightCount = min(uScene.lightCountAndPad.x, 128u);
+    for (uint i = gl_LocalInvocationIndex; i < lightCount; i += 64u) {
+        vec3 lpos = uScene.lights[i].posRadius.xyz;
+        float radius = uScene.lights[i].posRadius.w;
+        vec4 clip = uScene.viewProj * vec4(lpos, 1.0);
+        if (clip.w > 0.1) {
+            vec2 centerNDC = clip.xy / clip.w;
+            // Tight conservative projected radius in NDC for fov=36deg (handles both 16:9 and pre-rotated 9:16)
+            bool portrait = (tilesX < tilesY);
+            float rNDCx = (radius * (portrait ? 2.65 : 1.50)) / max(clip.w, 0.5);
+            float rNDCy = (radius * (portrait ? 1.50 : 2.65)) / max(clip.w, 0.5);
+            vec2 lMin = centerNDC - vec2(rNDCx, rNDCy);
+            vec2 lMax = centerNDC + vec2(rNDCx, rNDCy);
+            if (lMax.x >= tileMinNDC.x && lMin.x <= tileMaxNDC.x &&
+                lMax.y >= tileMinNDC.y && lMin.y <= tileMaxNDC.y) {
+                uint slot = atomicAdd(sTileCount, 1u);
+                if (slot < 31u) {
+                    sTileIndices[slot] = i;
+                }
+            }
+        }
+    }
+
+    barrier();
+
+    uint tileIdx = tileY * tilesX + tileX;
+    if (gl_LocalInvocationIndex == 0u) {
+        tiles[tileIdx].count = min(sTileCount, 31u);
+    }
+    if (gl_LocalInvocationIndex < 31u && gl_LocalInvocationIndex < sTileCount) {
+        tiles[tileIdx].indices[gl_LocalInvocationIndex] = sTileIndices[gl_LocalInvocationIndex];
+    }
+}

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AdrenoForge Virtual Cartridge (.agpak) Manifest Schema",
+  "type": "object",
+  "required": ["id", "title", "version", "theme", "target_fps", "entry_scene", "entry_script", "controls", "sandbox"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "title": { "type": "string", "minLength": 1 },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "theme": { "type": "string" },
+    "target_fps": { "type": "integer", "enum": [60, 120] },
+    "entry_scene": { "type": "string" },
+    "entry_script": { "type": "string" },
+    "controls": {
+      "type": "object",
+      "required": ["A", "B", "X", "Y"],
+      "properties": {
+        "A": { "type": "string" },
+        "B": { "type": "string" },
+        "X": { "type": "string" },
+        "Y": { "type": "string" },
+        "L1": { "type": "string" },
+        "R1": { "type": "string" }
+      }
+    },
+    "sandbox": {
+      "type": "object",
+      "required": ["max_memory_mb", "network_access", "cloud_save"],
+      "properties": {
+        "max_memory_mb": { "type": "integer", "minimum": 32, "maximum": 512 },
+        "network_access": { "type": "boolean" },
+        "cloud_save": { "type": "boolean" }
+      }
+    }
+  }
+}

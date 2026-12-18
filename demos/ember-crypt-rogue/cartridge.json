@@ -1,0 +1,22 @@
+{
+  "id": "ember-crypt-rogue",
+  "title": "Ember Crypt Rogue (奇幻火光地牢)",
+  "version": "0.1.0",
+  "theme": "fantasy_torch_crypt",
+  "target_fps": 60,
+  "entry_scene": "scenes/crypt_level1.scene.json",
+  "entry_script": "scripts/main.ts",
+  "controls": {
+    "A": "Interact / Relic",
+    "B": "Dodge Roll",
+    "X": "Broad Sword",
+    "Y": "Ember Nova",
+    "L1": "Shield Block",
+    "R1": "Torch Toss"
+  },
+  "sandbox": {
+    "max_memory_mb": 160,
+    "network_access": false,
+    "cloud_save": true
+  }
+}

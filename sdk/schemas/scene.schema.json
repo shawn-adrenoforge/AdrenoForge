@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AdrenoForge HD-2D Scene Schema",
+  "type": "object",
+  "required": ["name", "lighting_preset", "ppu", "render_budget", "camera", "tiles", "actors", "lights"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "lighting_preset": {
+      "type": "string",
+      "enum": [
+        "cyberpunk_rain_neon",
+        "fantasy_torch_crypt",
+        "eastern_lantern_mist",
+        "golden_dusk_ruins",
+        "frozen_moonlit_peak",
+        "emerald_forest_glade"
+      ]
+    },
+    "ppu": {
+      "type": "integer",
+      "enum": [16, 32],
+      "description": "Strict uniform Pixels-Per-Unit across all sprites to guarantee coherent HD-2D art style"
+    },
+    "render_budget": {
+      "type": "object",
+      "required": ["static_3d_meshes", "sprite_actors", "dynamic_lights", "gpu_particles", "volumetric_fog", "bokeh_dof", "planar_water_reflection"],
+      "properties": {
+        "static_3d_meshes": { "type": "integer", "minimum": 1, "maximum": 2048 },
+        "sprite_actors": { "type": "integer", "minimum": 1, "maximum": 256 },
+        "dynamic_lights": { "type": "integer", "minimum": 1, "maximum": 128 },
+        "gpu_particles": { "type": "integer", "minimum": 0, "maximum": 65536 },
+        "volumetric_fog": { "type": "boolean" },
+        "bokeh_dof": { "type": "boolean" },
+        "planar_water_reflection": { "type": "boolean" }
+      }
+    },
+    "camera": {
+      "type": "object",
+      "required": ["fov_deg", "pitch_deg", "distance", "dof_focus_dist"],
+      "properties": {
+        "fov_deg": { "type": "number", "minimum": 20, "maximum": 60 },
+        "pitch_deg": { "type": "number", "minimum": 15, "maximum": 55 },
+        "distance": { "type": "number", "minimum": 4, "maximum": 35 },
+        "dof_focus_dist": { "type": "number", "minimum": 2, "maximum": 40 }
+      }
+    },
+    "tiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["asset_id", "pos", "scale"],
+        "properties": {
+          "asset_id": { "type": "string" },
+          "pos": { "type": "array", "minItems": 3, "maxItems": 3 },
+          "scale": { "type": "array", "minItems": 3, "maxItems": 3 }
+        }
+      }
+    },
+    "actors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "asset_id", "role", "pos"],
+        "properties": {
+          "id": { "type": "string" },
+          "asset_id": { "type": "string" },
+          "role": { "type": "string", "enum": ["player", "enemy", "boss", "npc", "prop"] },
+          "pos": { "type": "array", "minItems": 3, "maxItems": 3 }
+        }
+      }
+    },
+    "lights": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "required": ["pos", "color", "radius", "intensity"],
+        "properties": {
+          "pos": { "type": "array", "minItems": 3, "maxItems": 3 },
+          "color": { "type": "array", "minItems": 3, "maxItems": 3 },
+          "radius": { "type": "number", "minimum": 0.5, "maximum": 30 },
+          "intensity": { "type": "number", "minimum": 0.1, "maximum": 12 }
+        }
+      }
+    }
+  }
+}

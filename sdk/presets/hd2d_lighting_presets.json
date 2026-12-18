@@ -1,0 +1,64 @@
+{
+  "presets": {
+    "cyberpunk_rain_neon": {
+      "display_name": "赛博霓虹雨夜",
+      "ambient_rgb": [0.05, 0.08, 0.14],
+      "dir_light_rgb": [0.22, 0.45, 0.72],
+      "fog_rgb": [0.04, 0.07, 0.13],
+      "fog_density": 0.42,
+      "bloom_threshold": 0.78,
+      "recommended_weather": "heavy_neon_rain",
+      "default_planar_water": true
+    },
+    "fantasy_torch_crypt": {
+      "display_name": "奇幻火光地牢",
+      "ambient_rgb": [0.07, 0.05, 0.09],
+      "dir_light_rgb": [0.35, 0.28, 0.42],
+      "fog_rgb": [0.08, 0.06, 0.10],
+      "fog_density": 0.36,
+      "bloom_threshold": 0.82,
+      "recommended_weather": "floating_embers",
+      "default_planar_water": false
+    },
+    "eastern_lantern_mist": {
+      "display_name": "东方红灯薄雾",
+      "ambient_rgb": [0.06, 0.09, 0.10],
+      "dir_light_rgb": [0.38, 0.52, 0.56],
+      "fog_rgb": [0.12, 0.17, 0.18],
+      "fog_density": 0.50,
+      "bloom_threshold": 0.75,
+      "recommended_weather": "spirit_fireflies",
+      "default_planar_water": true
+    },
+    "golden_dusk_ruins": {
+      "display_name": "暮光遗迹",
+      "ambient_rgb": [0.16, 0.10, 0.08],
+      "dir_light_rgb": [0.95, 0.60, 0.32],
+      "fog_rgb": [0.26, 0.16, 0.12],
+      "fog_density": 0.28,
+      "bloom_threshold": 0.85,
+      "recommended_weather": "golden_dust",
+      "default_planar_water": false
+    },
+    "frozen_moonlit_peak": {
+      "display_name": "霜月雪峰",
+      "ambient_rgb": [0.10, 0.15, 0.24],
+      "dir_light_rgb": [0.62, 0.78, 1.0],
+      "fog_rgb": [0.16, 0.22, 0.32],
+      "fog_density": 0.45,
+      "bloom_threshold": 0.84,
+      "recommended_weather": "blizzard_snow",
+      "default_planar_water": false
+    },
+    "emerald_forest_glade": {
+      "display_name": "翠林幽谷",
+      "ambient_rgb": [0.09, 0.15, 0.10],
+      "dir_light_rgb": [0.85, 0.92, 0.68],
+      "fog_rgb": [0.12, 0.20, 0.15],
+      "fog_density": 0.30,
+      "bloom_threshold": 0.86,
+      "recommended_weather": "falling_leaves",
+      "default_planar_water": true
+    }
+  }
+}

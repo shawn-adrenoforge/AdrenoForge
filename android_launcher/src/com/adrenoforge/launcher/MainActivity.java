@@ -1,0 +1,294 @@
+package com.adrenoforge.launcher;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.res.AssetManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+
+import org.json.JSONObject;
+
+public class MainActivity extends Activity implements SurfaceHolder.Callback, Runnable {
+    static {
+        System.loadLibrary("adrenoforge_jni");
+    }
+
+    private native void nativeStart(Surface surface, AssetManager assetManager);
+    private native void nativeStop();
+    private native void nativeStartGame();
+    private native void nativeRestartGame();
+    private native void nativeSetPaused(boolean paused);
+    private native void nativeSetTargetFps(int fps);
+    private native void nativeSetMuted(boolean muted);
+    private native void nativeSwitchCartridge();
+    private native void nativeSetInput(int buttonsMask, float stickX, float stickY);
+    private native int nativePollHapticsMs();
+    private native String nativeGetStatsJson();
+
+    private HudOverlayView hudView;
+    private Handler uiHandler;
+    private Vibrator vibrator;
+    private int buttonsMask = 0;
+    private float stickX = 0f;
+    private float stickY = 0f;
+    private boolean isPaused = false;
+    private int targetFps = 120;
+    private boolean isMuted = false;
+
+    // Bit positions matching adrenoforge::Button enum
+    private static final int BTN_A = 1 << 0;
+    private static final int BTN_B = 1 << 1;
+    private static final int BTN_X = 1 << 2;
+    private static final int BTN_Y = 1 << 3;
+    private static final int BTN_L1 = 1 << 4;
+    private static final int BTN_R1 = 1 << 5;
+    private static final int BTN_SELECT = 1 << 13;
+
+    @Override
+    public void run() {
+        try {
+            int vibMs = nativePollHapticsMs();
+            if (vibMs > 0 && vibrator != null && vibrator.hasVibrator()) {
+                vibrator.vibrate(VibrationEffect.createOneShot(vibMs, VibrationEffect.DEFAULT_AMPLITUDE));
+            }
+            JSONObject j = new JSONObject(nativeGetStatsJson());
+            if (hudView != null) {
+                hudView.muted = isMuted;
+                hudView.updateFromJson(j);
+            }
+        } catch (Throwable ignored) {}
+        uiHandler.postDelayed(this, 65);
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setRefreshRate(120.0f);
+
+        vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        uiHandler = new Handler(Looper.getMainLooper());
+
+        FrameLayout root = new FrameLayout(this);
+
+        // 1. Direct Zero-Copy Vulkan 1.3 Swapchain SurfaceView
+        SurfaceView sv = new SurfaceView(this);
+        sv.setFocusable(true);
+        sv.setFocusableInTouchMode(true);
+        sv.setDefaultFocusHighlightEnabled(false);
+        sv.getHolder().addCallback(this);
+        root.addView(sv, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // 2. Hardware-Accelerated 4-Screen Cyberpunk Glassmorphic UI Overlay
+        hudView = new HudOverlayView(this);
+        root.addView(hudView, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        setContentView(root);
+        hideSystemUI();
+    }
+
+    private void setRefreshRate(float hz) {
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.preferredRefreshRate = hz;
+            getWindow().setAttributes(lp);
+        } catch (Throwable ignored) {}
+    }
+
+    private void hideSystemUI() {
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_FULLSCREEN
+        );
+    }
+
+    private void pushInput() {
+        nativeSetInput(buttonsMask, stickX, stickY);
+    }
+
+    private void togglePause() {
+        if ("TITLE".equals(hudView.mode) || "VICTORY".equals(hudView.mode) || "DEFEAT".equals(hudView.mode)) {
+            return;
+        }
+        isPaused = !isPaused;
+        nativeSetPaused(isPaused);
+    }
+
+    private void executePauseItem(int idx) {
+        if (idx == 0) {
+            isPaused = false;
+            nativeSetPaused(false);
+        } else if (idx == 1) {
+            isPaused = false;
+            nativeRestartGame();
+        } else if (idx == 2) {
+            targetFps = (targetFps == 120) ? 60 : 120;
+            nativeSetTargetFps(targetFps);
+            setRefreshRate((float) targetFps);
+        } else if (idx == 3) {
+            hudView.showPerf = !hudView.showPerf;
+            hudView.invalidate();
+        } else if (idx == 4) {
+            isMuted = !isMuted;
+            nativeSetMuted(isMuted);
+            hudView.muted = isMuted;
+            hudView.invalidate();
+        } else if (idx == 5) {
+            isPaused = false;
+            nativeSwitchCartridge();
+        }
+    }
+
+    @Override
+    public boolean onGenericMotionEvent(MotionEvent ev) {
+        if ((ev.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+            float x = ev.getAxisValue(MotionEvent.AXIS_X);
+            float y = ev.getAxisValue(MotionEvent.AXIS_Y);
+            stickX = Math.abs(x) < 0.14f ? 0f : x;
+            stickY = Math.abs(y) < 0.14f ? 0f : y;
+            pushInput();
+            return true;
+        }
+        return super.onGenericMotionEvent(ev);
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_START || keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            togglePause();
+            return true;
+        }
+        if (isPaused) {
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                hudView.pauseCursor = (hudView.pauseCursor + 5) % 6;
+                hudView.invalidate();
+                return true;
+            }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                hudView.pauseCursor = (hudView.pauseCursor + 1) % 6;
+                hudView.invalidate();
+                return true;
+            }
+            if (keyCode == KeyEvent.KEYCODE_BUTTON_A || keyCode == KeyEvent.KEYCODE_ENTER) {
+                executePauseItem(hudView.pauseCursor);
+                return true;
+            }
+            if (keyCode == KeyEvent.KEYCODE_BUTTON_B) {
+                togglePause();
+                return true;
+            }
+            return true;
+        }
+
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_R1) {
+            nativeSwitchCartridge();
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
+            buttonsMask |= BTN_SELECT; pushInput(); return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_A) {
+            if ("TITLE".equals(hudView.mode) || "VICTORY".equals(hudView.mode) || "DEFEAT".equals(hudView.mode)) {
+                nativeStartGame();
+            }
+            buttonsMask |= BTN_A; pushInput(); return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_B) { buttonsMask |= BTN_B; pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_X) { buttonsMask |= BTN_X; pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_Y) { buttonsMask |= BTN_Y; pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_L1) { buttonsMask |= BTN_L1; pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) { stickX = -1f; pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { stickX = 1f; pushInput(); return true; }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_A) { buttonsMask &= ~BTN_A; pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_B) { buttonsMask &= ~BTN_B; pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_X) { buttonsMask &= ~BTN_X; pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_Y) { buttonsMask &= ~BTN_Y; pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_L1) { buttonsMask &= ~BTN_L1; pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) { buttonsMask &= ~BTN_SELECT; pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { stickX = 0f; pushInput(); return true; }
+        return super.onKeyUp(keyCode, event);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        float x = event.getX();
+        float y = event.getY();
+        if (event.getAction() == MotionEvent.ACTION_DOWN) {
+            if ("TITLE".equals(hudView.mode)) {
+                if (hudView.rectSwitchBtn.contains(x, y)) {
+                    nativeSwitchCartridge();
+                } else {
+                    nativeStartGame();
+                }
+                return true;
+            }
+            if ("PAUSED".equals(hudView.mode)) {
+                for (int i = 0; i < 6; i++) {
+                    if (hudView.rectPauseItems[i].contains(x, y)) {
+                        hudView.pauseCursor = i;
+                        executePauseItem(i);
+                        return true;
+                    }
+                }
+                return true;
+            }
+            if ("VICTORY".equals(hudView.mode) || "DEFEAT".equals(hudView.mode)) {
+                nativeRestartGame();
+                return true;
+            }
+            if (hudView.rectPauseBtn.contains(x, y)) {
+                togglePause();
+                return true;
+            }
+            // Intuitive touch fallback: left/right thirds move, center triggers slash/parry
+            float w = getWindow().getDecorView().getWidth();
+            if (x < w * 0.28f) stickX = -0.9f;
+            else if (x > w * 0.72f) stickX = 0.9f;
+            else buttonsMask |= (BTN_X | BTN_L1);
+            pushInput();
+        } else if (event.getAction() == MotionEvent.ACTION_UP) {
+            stickX = 0f;
+            buttonsMask &= ~(BTN_X | BTN_L1);
+            pushInput();
+        }
+        return true;
+    }
+
+    @Override
+    public void surfaceCreated(SurfaceHolder holder) {
+        nativeStart(holder.getSurface(), getAssets());
+        uiHandler.postDelayed(this, 65);
+    }
+
+    @Override
+    public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
+
+    @Override
+    public void surfaceDestroyed(SurfaceHolder holder) {
+        uiHandler.removeCallbacks(this);
+        nativeStop();
+    }
+}
