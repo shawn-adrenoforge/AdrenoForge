@@ -69,8 +69,9 @@ int main(int argc, char** argv) {
                 stages_ok++;
             }
         }
-        // Short-Hop peak vs Long-Hold Ion High Jump peak verification
+        // Short-Hop peak vs Long-Hold Ion High Jump peak + No-Repeat-Hop verification on clean flat track
         npd.load_level(0, &phys);
+        npd.objects.clear();
         float short_peak = 0.0f;
         for (int f = 0; f < 60; ++f) {
             adrenoforge::NpdInput in{};
@@ -81,21 +82,29 @@ int main(int argc, char** argv) {
             if (npd.py > short_peak) short_peak = npd.py;
         }
         npd.load_level(0, &phys);
+        npd.objects.clear();
         float long_peak = 0.0f;
-        for (int f = 0; f < 60; ++f) {
+        int jump_launches = 0;
+        bool was_grounded = true;
+        // Hold A continuously for 2.2 seconds (132 frames) across takeoff + landing!
+        for (int f = 0; f < 132; ++f) {
             adrenoforge::NpdInput in{};
             in.jump_pressed = (f == 1);
-            in.jump_down = (f >= 1 && f <= 20);
-            in.jump_released = (f == 21);
+            in.jump_down = (f >= 1);
+            in.jump_released = false;
             npd.update(1.0f / 60.0f, in, &phys);
+            if (was_grounded && !npd.grounded) jump_launches++;
+            was_grounded = npd.grounded;
             if (npd.py > long_peak) long_peak = npd.py;
         }
+        bool no_repeat_hop_ok = (jump_launches == 1) && npd.grounded;
+        npd.load_level(17, &phys); // Also verify Lv.18 Boss + high-poly CAD 3D mesh generation!
         std::vector<adrenoforge::Vertex3D> ov, fv;
         std::vector<uint32_t> oi, fi;
         adrenoforge::Vec3f eye{}, tgt{};
         npd.build_3d_scene(ov, oi, fv, fi, phys, eye, tgt);
         bool var_jump_ok = (long_peak > short_peak + 0.65f);
-        bool all_ok = rep.all_passed && (stages_ok == 18) && var_jump_ok && (ov.size() > 500);
+        bool all_ok = rep.all_passed && (stages_ok == 18) && var_jump_ok && no_repeat_hop_ok && (ov.size() > 4000);
 
         std::cout << std::fixed << std::setprecision(3)
                   << "{\n"
@@ -118,6 +127,8 @@ int main(int argc, char** argv) {
                   << "  \"npd_short_hop_peak_m\": " << short_peak << ",\n"
                   << "  \"npd_long_jump_peak_m\": " << long_peak << ",\n"
                   << "  \"npd_variable_jump_ok\": " << (var_jump_ok ? "true" : "false") << ",\n"
+                  << "  \"npd_no_repeat_hop_ok\": " << (no_repeat_hop_ok ? "true" : "false") << ",\n"
+                  << "  \"npd_hold_jump_launches\": " << jump_launches << ",\n"
                   << "  \"npd_3d_verts\": " << ov.size() << "\n"
                   << "}\n";
         return all_ok ? 0 : 6;

@@ -194,6 +194,195 @@ inline void push_limb(std::vector<Vertex3D>& verts, std::vector<uint32_t>& idx,
     push_limb(verts, idx, a, b, radius, radius * 0.88f, col_rough, em_mat);
 }
 
+// Smooth 3D Torus / Ring in the XZ plane (major axis around Y) with analytical outward normals
+inline void push_torus(std::vector<Vertex3D>& verts, std::vector<uint32_t>& idx,
+                       Vec3f center, float major_r, float minor_r, Vec3f rot,
+                       int major_segs, int minor_segs, Vec4f col_rough, Vec4f em_mat) {
+    const float kTwoPi = 6.2831853f;
+    uint32_t base = static_cast<uint32_t>(verts.size());
+    for (int i = 0; i <= major_segs; ++i) {
+        float u = static_cast<float>(i) / static_cast<float>(major_segs);
+        float th = u * kTwoPi;
+        float ct = std::cos(th), st = std::sin(th);
+        for (int j = 0; j <= minor_segs; ++j) {
+            float v = static_cast<float>(j) / static_cast<float>(minor_segs);
+            float ph = v * kTwoPi;
+            float cp = std::cos(ph), sp = std::sin(ph);
+            float rr = major_r + minor_r * cp;
+            Vec3f lp{rr * ct, minor_r * sp, rr * st};
+            Vec3f ln{cp * ct, sp, cp * st};
+            Vec3f p = rot_xyz(lp, rot.x, rot.y, rot.z);
+            Vec3f n = rot_xyz(ln, rot.x, rot.y, rot.z);
+            Vertex3D vx{};
+            vx.pos[0] = center.x + p.x; vx.pos[1] = center.y + p.y; vx.pos[2] = center.z + p.z;
+            vx.normal[0] = n.x; vx.normal[1] = n.y; vx.normal[2] = n.z;
+            vx.uv[0] = u * 2.0f; vx.uv[1] = v;
+            vx.color[0] = col_rough.x; vx.color[1] = col_rough.y; vx.color[2] = col_rough.z; vx.color[3] = col_rough.w;
+            vx.emission[0] = em_mat.x; vx.emission[1] = em_mat.y; vx.emission[2] = em_mat.z; vx.emission[3] = em_mat.w;
+            verts.push_back(vx);
+        }
+    }
+    const uint32_t row = static_cast<uint32_t>(minor_segs + 1);
+    for (int i = 0; i < major_segs; ++i) {
+        for (int j = 0; j < minor_segs; ++j) {
+            uint32_t a = base + static_cast<uint32_t>(i) * row + static_cast<uint32_t>(j);
+            uint32_t b = a + 1u;
+            uint32_t c = a + row;
+            uint32_t d = c + 1u;
+            // Verified outward CCW winding around Y-axis torus
+            idx.insert(idx.end(), {a, b, c, b, d, c});
+        }
+    }
+}
+
+// General CAD Surface-of-Revolution (Lathe) around local Y axis from profile points (r[k], y[k]) bottom->top
+inline void push_lathe(std::vector<Vertex3D>& verts, std::vector<uint32_t>& idx,
+                       Vec3f center, const float* prof_r, const float* prof_y, int count,
+                       Vec3f rot, int segs, Vec4f col_rough, Vec4f em_mat, bool flat_facets = false) {
+    if (count < 2 || segs < 3) return;
+    const float kTwoPi = 6.2831853f;
+    for (int k = 0; k < count - 1; ++k) {
+        float r0 = prof_r[k], y0 = prof_y[k];
+        float r1 = prof_r[k + 1], y1 = prof_y[k + 1];
+        float dr = r1 - r0;
+        float dy = y1 - y0;
+        float sl = std::hypot(dr, dy);
+        if (sl < 1e-5f) continue;
+        // Outward normal in (r, y) plane for upward profile (dy > 0): (+dy, -dr)
+        float nr = dy / sl;
+        float ny = -dr / sl;
+        float v0 = static_cast<float>(k) / static_cast<float>(count - 1);
+        float v1 = static_cast<float>(k + 1) / static_cast<float>(count - 1);
+        for (int i = 0; i < segs; ++i) {
+            float u0 = static_cast<float>(i) / static_cast<float>(segs);
+            float u1 = static_cast<float>(i + 1) / static_cast<float>(segs);
+            float a0 = u0 * kTwoPi, a1 = u1 * kTwoPi;
+            float am = (a0 + a1) * 0.5f;
+            float c0 = std::cos(a0), s0 = std::sin(a0);
+            float c1 = std::cos(a1), s1 = std::sin(a1);
+            float cm = std::cos(am), sm = std::sin(am);
+            Vec3f lp[4] = {
+                {c0 * r0, y0, s0 * r0},
+                {c1 * r0, y0, s1 * r0},
+                {c1 * r1, y1, s1 * r1},
+                {c0 * r1, y1, s0 * r1}
+            };
+            Vec3f ln[4] = {
+                { (flat_facets ? cm : c0) * nr, ny, (flat_facets ? sm : s0) * nr },
+                { (flat_facets ? cm : c1) * nr, ny, (flat_facets ? sm : s1) * nr },
+                { (flat_facets ? cm : c1) * nr, ny, (flat_facets ? sm : s1) * nr },
+                { (flat_facets ? cm : c0) * nr, ny, (flat_facets ? sm : s0) * nr }
+            };
+            float uv[4][2] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
+            uint32_t base = static_cast<uint32_t>(verts.size());
+            for (int m = 0; m < 4; ++m) {
+                Vec3f p = rot_xyz(lp[m], rot.x, rot.y, rot.z);
+                Vec3f n = rot_xyz(ln[m], rot.x, rot.y, rot.z);
+                Vertex3D vx{};
+                vx.pos[0] = center.x + p.x; vx.pos[1] = center.y + p.y; vx.pos[2] = center.z + p.z;
+                vx.normal[0] = n.x; vx.normal[1] = n.y; vx.normal[2] = n.z;
+                vx.uv[0] = uv[m][0]; vx.uv[1] = uv[m][1];
+                vx.color[0] = col_rough.x; vx.color[1] = col_rough.y; vx.color[2] = col_rough.z; vx.color[3] = col_rough.w;
+                vx.emission[0] = em_mat.x; vx.emission[1] = em_mat.y; vx.emission[2] = em_mat.z; vx.emission[3] = em_mat.w;
+                verts.push_back(vx);
+            }
+            idx.insert(idx.end(), {base, base + 2, base + 1, base, base + 3, base + 2});
+        }
+    }
+}
+
+// Chamfered / Beveled Mechanical Armor Block (catches crisp GGX metallic specular highlights on every edge!)
+inline void push_beveled_box(std::vector<Vertex3D>& verts, std::vector<uint32_t>& idx,
+                             Vec3f center, Vec3f hs, float bevel, Vec3f rot,
+                             Vec4f col_rough, Vec4f em_mat) {
+    float b = std::min({bevel, hs.x * 0.42f, hs.y * 0.42f, hs.z * 0.42f});
+    if (b < 0.004f) {
+        push_obox(verts, idx, center, hs, rot, col_rough, em_mat);
+        return;
+    }
+    float ix = hs.x - b, iy = hs.y - b, iz = hs.z - b;
+    auto emit_quad = [&](Vec3f p0, Vec3f p1, Vec3f p2, Vec3f p3, Vec3f ln) {
+        float nl = std::sqrt(ln.x * ln.x + ln.y * ln.y + ln.z * ln.z);
+        if (nl > 1e-5f) { ln.x /= nl; ln.y /= nl; ln.z /= nl; }
+        Vec3f n = rot_xyz(ln, rot.x, rot.y, rot.z);
+        const Vec3f pts[4] = {p0, p1, p2, p3};
+        const float uvs[4][2] = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
+        uint32_t base = static_cast<uint32_t>(verts.size());
+        for (int k = 0; k < 4; ++k) {
+            Vec3f p = rot_xyz(pts[k], rot.x, rot.y, rot.z);
+            Vertex3D vx{};
+            vx.pos[0] = center.x + p.x; vx.pos[1] = center.y + p.y; vx.pos[2] = center.z + p.z;
+            vx.normal[0] = n.x; vx.normal[1] = n.y; vx.normal[2] = n.z;
+            vx.uv[0] = uvs[k][0]; vx.uv[1] = uvs[k][1];
+            vx.color[0] = col_rough.x; vx.color[1] = col_rough.y; vx.color[2] = col_rough.z; vx.color[3] = col_rough.w;
+            vx.emission[0] = em_mat.x; vx.emission[1] = em_mat.y; vx.emission[2] = em_mat.z; vx.emission[3] = em_mat.w;
+            verts.push_back(vx);
+        }
+        idx.insert(idx.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+    };
+    // 6 main recessed flat faces
+    emit_quad({-ix,  hs.y,  iz}, { ix,  hs.y,  iz}, { ix,  hs.y, -iz}, {-ix,  hs.y, -iz}, {0,  1, 0});
+    emit_quad({-ix, -hs.y, -iz}, { ix, -hs.y, -iz}, { ix, -hs.y,  iz}, {-ix, -hs.y,  iz}, {0, -1, 0});
+    emit_quad({-ix, -iy,  hs.z}, { ix, -iy,  hs.z}, { ix,  iy,  hs.z}, {-ix,  iy,  hs.z}, {0, 0,  1});
+    emit_quad({ ix, -iy, -hs.z}, {-ix, -iy, -hs.z}, {-ix,  iy, -hs.z}, { ix,  iy, -hs.z}, {0, 0, -1});
+    emit_quad({ hs.x, -iy,  iz}, { hs.x, -iy, -iz}, { hs.x,  iy, -iz}, { hs.x,  iy,  iz}, { 1, 0, 0});
+    emit_quad({-hs.x, -iy, -iz}, {-hs.x, -iy,  iz}, {-hs.x,  iy,  iz}, {-hs.x,  iy, -iz}, {-1, 0, 0});
+    // 12 45-degree specular bevel strips
+    emit_quad({-ix,  iy,  hs.z}, { ix,  iy,  hs.z}, { ix,  hs.y,  iz}, {-ix,  hs.y,  iz}, {0,  1,  1});
+    emit_quad({ ix,  iy, -hs.z}, {-ix,  iy, -hs.z}, {-ix,  hs.y, -iz}, { ix,  hs.y, -iz}, {0,  1, -1});
+    emit_quad({ hs.x,  iy,  iz}, { hs.x,  iy, -iz}, { ix,  hs.y, -iz}, { ix,  hs.y,  iz}, { 1,  1, 0});
+    emit_quad({-hs.x,  iy, -iz}, {-hs.x,  iy,  iz}, {-ix,  hs.y,  iz}, {-ix,  hs.y, -iz}, {-1,  1, 0});
+    emit_quad({-ix, -hs.y,  iz}, { ix, -hs.y,  iz}, { ix, -iy,  hs.z}, {-ix, -iy,  hs.z}, {0, -1,  1});
+    emit_quad({ ix, -hs.y, -iz}, {-ix, -hs.y, -iz}, {-ix, -iy, -hs.z}, { ix, -iy, -hs.z}, {0, -1, -1});
+    emit_quad({ ix, -hs.y,  iz}, { ix, -hs.y, -iz}, { hs.x, -iy, -iz}, { hs.x, -iy,  iz}, { 1, -1, 0});
+    emit_quad({-ix, -hs.y, -iz}, {-ix, -hs.y,  iz}, {-hs.x, -iy,  iz}, {-hs.x, -iy, -iz}, {-1, -1, 0});
+    emit_quad({ ix, -iy,  hs.z}, { hs.x, -iy,  iz}, { hs.x,  iy,  iz}, { ix,  iy,  hs.z}, { 1, 0,  1});
+    emit_quad({-hs.x, -iy,  iz}, {-ix, -iy,  hs.z}, {-ix,  iy,  hs.z}, {-hs.x,  iy,  iz}, {-1, 0,  1});
+    emit_quad({ hs.x, -iy, -iz}, { ix, -iy, -hs.z}, { ix,  iy, -hs.z}, { hs.x,  iy, -iz}, { 1, 0, -1});
+    emit_quad({-ix, -iy, -hs.z}, {-hs.x, -iy, -iz}, {-hs.x,  iy, -iz}, {-ix,  iy, -hs.z}, {-1, 0, -1});
+}
+
+// Swept Aerodynamic Delta Wing Foil (symmetric around center, extends along +Z or -Z via signed span)
+inline void push_wing_foil(std::vector<Vertex3D>& verts, std::vector<uint32_t>& idx,
+                           Vec3f root, float root_chord, float tip_chord, float span,
+                           float sweep_x, float thickness, Vec3f rot,
+                           Vec4f col_rough, Vec4f em_mat) {
+    float rc = root_chord * 0.5f, tc = tip_chord * 0.5f;
+    float th_r = thickness * 0.5f, th_t = thickness * 0.25f;
+    // Root airfoil diamond cross-section (lead, top, trail, bot)
+    Vec3f r_lead{ rc, 0.0f, 0.0f}, r_top{ 0.12f * rc,  th_r, 0.0f}, r_trail{-rc, 0.0f, 0.0f}, r_bot{ 0.12f * rc, -th_r, 0.0f};
+    Vec3f t_lead{ sweep_x + tc, 0.0f, span}, t_top{ sweep_x + 0.12f * tc,  th_t, span}, t_trail{ sweep_x - tc, 0.0f, span}, t_bot{ sweep_x + 0.12f * tc, -th_t, span};
+    auto emit_q = [&](Vec3f a, Vec3f b, Vec3f c, Vec3f d) {
+        Vec3f e1{b.x - a.x, b.y - a.y, b.z - a.z};
+        Vec3f e2{c.x - a.x, c.y - a.y, c.z - a.z};
+        Vec3f ln{e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x};
+        if (span < 0.0f) { std::swap(b, d); ln = {-ln.x, -ln.y, -ln.z}; }
+        float nl = std::sqrt(ln.x * ln.x + ln.y * ln.y + ln.z * ln.z);
+        if (nl > 1e-5f) { ln.x /= nl; ln.y /= nl; ln.z /= nl; }
+        Vec3f n = rot_xyz(ln, rot.x, rot.y, rot.z);
+        const Vec3f pts[4] = {a, b, c, d};
+        const float uvs[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+        uint32_t base = static_cast<uint32_t>(verts.size());
+        for (int k = 0; k < 4; ++k) {
+            Vec3f p = rot_xyz(pts[k], rot.x, rot.y, rot.z);
+            Vertex3D vx{};
+            vx.pos[0] = root.x + p.x; vx.pos[1] = root.y + p.y; vx.pos[2] = root.z + p.z;
+            vx.normal[0] = n.x; vx.normal[1] = n.y; vx.normal[2] = n.z;
+            vx.uv[0] = uvs[k][0]; vx.uv[1] = uvs[k][1];
+            vx.color[0] = col_rough.x; vx.color[1] = col_rough.y; vx.color[2] = col_rough.z; vx.color[3] = col_rough.w;
+            vx.emission[0] = em_mat.x; vx.emission[1] = em_mat.y; vx.emission[2] = em_mat.z; vx.emission[3] = em_mat.w;
+            verts.push_back(vx);
+        }
+        idx.insert(idx.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+    };
+    // Upper-lead, Upper-trail, Lower-trail, Lower-lead surfaces + wingtip cap
+    emit_q(r_lead, t_lead, t_top, r_top);
+    emit_q(r_top, t_top, t_trail, r_trail);
+    emit_q(r_trail, t_trail, t_bot, r_bot);
+    emit_q(r_bot, t_bot, t_lead, r_lead);
+    emit_q(t_lead, t_bot, t_trail, t_top);
+}
+
 inline void push_volumetric_cone(std::vector<Vertex3D>& verts, std::vector<uint32_t>& idx,
                                  Vec3f top, float height, float r_top, float r_bot, Vec4f col) {
     const int segs = 12;

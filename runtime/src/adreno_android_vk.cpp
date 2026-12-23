@@ -1117,8 +1117,8 @@ struct ZeroCopyConsoleEngine {
         for (uint32_t i = 0; i < kFIF; ++i) {
             create_buffer_vma(vma_alloc, 131072 * sizeof(Vertex3D), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true, op_vb[i]);
             create_buffer_vma(vma_alloc, 262144 * sizeof(uint32_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true, op_ib[i]);
-            create_buffer_vma(vma_alloc, 4096 * sizeof(Vertex3D),  VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true, fx_vb[i]);
-            create_buffer_vma(vma_alloc, 8192 * sizeof(uint32_t),  VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true, fx_ib[i]);
+            create_buffer_vma(vma_alloc, 32768 * sizeof(Vertex3D),  VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true, fx_vb[i]);
+            create_buffer_vma(vma_alloc, 65536 * sizeof(uint32_t),  VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true, fx_ib[i]);
             create_buffer_vma(vma_alloc, sizeof(SceneUBO), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, ubo_buf[i]);
             create_buffer_vma(vma_alloc, sizeof(RippleUBO), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, rip_buf[i]);
         }
@@ -1493,8 +1493,8 @@ struct ZeroCopyConsoleEngine {
             if (!is_paused && world.hud_mode == "PLAYING") {
                 if (is_npd) {
                     NpdInput nin{};
-                    nin.jump_down = world.gamepad.is_down(Button::A) || world.gamepad.is_down(Button::R1);
-                    nin.jump_pressed = world.gamepad.was_pressed(Button::A) || world.gamepad.was_pressed(Button::R1);
+                    nin.jump_down = world.gamepad.is_down(Button::A);
+                    nin.jump_pressed = world.gamepad.was_pressed(Button::A);
                     nin.jump_released = (!nin.jump_down && prev_npd_jump_down);
                     prev_npd_jump_down = nin.jump_down;
                     nin.dash_pressed = world.gamepad.was_pressed(Button::R2) || world.gamepad.was_pressed(Button::Y);
@@ -1547,6 +1547,46 @@ struct ZeroCopyConsoleEngine {
                 smooth_cam_x = npd.px;
                 smooth_cam_y = npd.py;
                 ubo.viewProj = Mat4::mul(proj_3d, Mat4::look_at(eye, tgt, {0, 1, 0}));
+
+                // Dynamic moving 64x64 tiled 3D point lights tracking hero core, gantries, spikes, pads & Boss!
+                uint32_t li = 0;
+                auto add_light = [&](float lx, float ly, float lz, float rad, float r, float g, float b, float inten) {
+                    if (li >= 64u) return;
+                    ubo.lights[li].pos_radius[0] = lx; ubo.lights[li].pos_radius[1] = ly;
+                    ubo.lights[li].pos_radius[2] = lz; ubo.lights[li].pos_radius[3] = rad;
+                    ubo.lights[li].color_intensity[0] = r; ubo.lights[li].color_intensity[1] = g;
+                    ubo.lights[li].color_intensity[2] = b; ubo.lights[li].color_intensity[3] = inten;
+                    ++li;
+                };
+                // 1. Hero Aegis-IX Core dynamic point light + front specular fill light
+                float hr = (npd.dash_timer > 0.0f) ? 1.0f : (npd.is_high_jumping ? 1.0f : 0.08f);
+                float hg = (npd.dash_timer > 0.0f) ? 0.45f : (npd.is_high_jumping ? 0.82f : 0.94f);
+                float hb = (npd.dash_timer > 0.0f) ? 0.08f : (npd.is_high_jumping ? 0.10f : 1.0f);
+                add_light(npd.px + 0.2f, npd.py + 0.5f, 1.8f, 9.5f, hr, hg, hb, 3.2f);
+                add_light(npd.px + 2.5f, 4.2f, 5.2f, 16.0f, 0.72f, 0.84f, 1.0f, 2.2f); // Key rim fill for CAD bevels!
+                // 2. Overhead highway gantry pools
+                float a0 = std::floor(npd.px / 15.0f) * 15.0f;
+                for (float ax = a0; ax <= a0 + 45.0f; ax += 15.0f) {
+                    add_light(ax, 5.2f, 0.0f, 12.5f, 0.12f, 0.88f, 1.0f, 2.6f);
+                }
+                // 3. Boss crimson reactor pool (Lv.17/18)
+                if (npd.current_meta().has_boss && npd.boss_hp > 0) {
+                    float by = 2.75f + std::sin(elapsed * 2.1f) * 0.72f;
+                    add_light(npd.px + 12.6f, by, 0.8f, 14.0f, 1.0f, 0.12f, 0.24f, 4.2f);
+                    add_light(npd.px + 11.2f, by + 1.8f, 4.2f, 15.0f, 0.92f, 0.86f, 0.95f, 2.0f);
+                }
+                // 4. Nearby active Pads, Orbs, Spikes & Portals illuminating the wet highway deck
+                for (const auto& o : npd.objects) {
+                    if (o.x < npd.px - 6.0f || o.x > npd.px + 34.0f || li >= 32u) continue;
+                    if (o.type == NpdObjType::Spike || o.type == NpdObjType::SpikeTop) {
+                        add_light(o.x, o.type == NpdObjType::SpikeTop ? 4.3f : 1.1f, 0.6f, 6.0f, 1.0f, 0.08f, 0.22f, 2.0f);
+                    } else if (o.type == NpdObjType::Pad || o.type == NpdObjType::SuperPad || o.type == NpdObjType::Orb) {
+                        add_light(o.x, std::max(o.y, 0.7f), 0.6f, 7.5f, 1.0f, 0.80f, 0.12f, 2.6f);
+                    } else if (o.type == NpdObjType::Barrier || o.type == NpdObjType::BossNode) {
+                        if (!o.flag) add_light(o.x, o.y + 1.5f, 0.6f, 8.0f, 1.0f, 0.42f, 0.06f, 2.8f);
+                    }
+                }
+                ubo.lightCountAndPad[0] = li;
             } else {
                 build_full_3d_pbr_scene(theme_id, world, glbs, anim_bank, elapsed, anim_dt, op_v, op_i, fx_v, fx_i, ubo, rip_ubo, cart.meta.dynamic_lights, tilesX, tilesY);
                 // Spring-damped 3D side-perspective camera with velocity lead + vertical jump follow + KOF impact zoom-punch & directional kick!
@@ -1580,14 +1620,14 @@ struct ZeroCopyConsoleEngine {
             ubo.dirLightDir[3] = pre_rot_code;
 
             uint32_t op_ic = static_cast<uint32_t>(std::min<size_t>(op_i.size(), 262144u));
-            uint32_t fx_ic = static_cast<uint32_t>(std::min<size_t>(fx_i.size(), 8192u));
+            uint32_t fx_ic = static_cast<uint32_t>(std::min<size_t>(fx_i.size(), 65536u));
             if (!op_v.empty()) {
                 size_t vc = std::min<size_t>(op_v.size(), 131072u);
                 std::memcpy(op_vb[fi].mapped, op_v.data(), vc * sizeof(Vertex3D));
                 std::memcpy(op_ib[fi].mapped, op_i.data(), op_ic * sizeof(uint32_t));
             }
             if (!fx_v.empty()) {
-                size_t vc = std::min<size_t>(fx_v.size(), 4096u);
+                size_t vc = std::min<size_t>(fx_v.size(), 32768u);
                 std::memcpy(fx_vb[fi].mapped, fx_v.data(), vc * sizeof(Vertex3D));
                 std::memcpy(fx_ib[fi].mapped, fx_i.data(), fx_ic * sizeof(uint32_t));
             }

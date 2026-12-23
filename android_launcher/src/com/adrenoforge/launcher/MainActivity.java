@@ -172,6 +172,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (event.getRepeatCount() > 0 && !isPaused) {
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_START || keyCode == KeyEvent.KEYCODE_ESCAPE) {
             togglePause();
             return true;
