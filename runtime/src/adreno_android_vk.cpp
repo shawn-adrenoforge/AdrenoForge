@@ -1492,6 +1492,34 @@ struct ZeroCopyConsoleEngine {
             const auto& cart = carts[active_idx];
             const bool is_npd = (cart.meta.id == "neon-pulse-dash");
 
+            if (is_npd && (cycle_skin_req.exchange(false) ||
+                (world.hud_mode == "TITLE" && world.gamepad.was_pressed(Button::Y)))) {
+                npd.cycle_skin();
+                world.hud_banner = npd.banner;
+                world.hud_banner_timer = npd.banner_timer;
+                for (const auto& s : npd.sfx_queue) audio.trigger_sfx(s.id, s.vol, s.pitch, 0.0f);
+                npd.sfx_queue.clear();
+            }
+            if (is_npd && (toggle_kids_req.exchange(false) ||
+                (world.hud_mode == "TITLE" && world.gamepad.was_pressed(Button::X)))) {
+                npd.toggle_kids_mode(&world.physics);
+                world.hud_banner = npd.banner;
+                world.hud_banner_timer = npd.banner_timer;
+                for (const auto& s : npd.sfx_queue) audio.trigger_sfx(s.id, s.vol, s.pitch, 0.0f);
+                npd.sfx_queue.clear();
+            }
+            if (is_npd && world.hud_mode == "TITLE") {
+                if (world.gamepad.was_pressed(Button::DpadLeft)) {
+                    npd.load_level(npd.level_index - 1, &world.physics);
+                    world.hud_wave = npd.level_index + 1;
+                    audio.trigger_sfx("sfx_crystal", 0.6f, 1.15f);
+                } else if (world.gamepad.was_pressed(Button::DpadRight)) {
+                    npd.load_level(npd.level_index + 1, &world.physics);
+                    world.hud_wave = npd.level_index + 1;
+                    audio.trigger_sfx("sfx_crystal", 0.6f, 1.35f);
+                }
+            }
+
             if (!is_paused && world.hud_mode == "PLAYING") {
                 if (is_npd) {
                     NpdInput nin{};
@@ -1521,7 +1549,7 @@ struct ZeroCopyConsoleEngine {
                     world.hud_banner = npd.banner;
                     world.hud_banner_timer = npd.banner_timer;
                     if (npd.current_meta().has_boss && npd.boss_hp > 0) {
-                        world.boss_name = "KING GUMMY-BOT // CROWN CORE";
+                        world.boss_name = "糖果大王 · 皇冠战车";
                         world.boss_hp = static_cast<float>(npd.boss_hp);
                         world.boss_max_hp = static_cast<float>(npd.boss_max_hp);
                     } else {

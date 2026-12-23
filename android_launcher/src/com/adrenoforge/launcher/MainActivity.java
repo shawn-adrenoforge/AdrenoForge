@@ -100,6 +100,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
+        sv.requestFocus();
         hideSystemUI();
     }
 
