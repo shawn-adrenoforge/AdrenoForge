@@ -1331,6 +1331,7 @@ struct ZeroCopyConsoleEngine {
         NeonPulseDashEngine npd;
         bool prev_npd_jump_down = false;
         bool npd_wait_jump_release = false;
+        float victory_lock_timer = 0.0f;
         auto boot_cartridge = [&](size_t idx, bool start_in_title) {
             theme_id = theme_id_from_cart(carts[idx]);
             world.reset_for_theme(theme_id);
@@ -1464,9 +1465,10 @@ struct ZeroCopyConsoleEngine {
                 boot_cartridge(active_idx, false); seed_particles(theme_id);
                 pending_haptics_ms.store(50);
             }
+            if (victory_lock_timer > 0.0f) victory_lock_timer = std::max(0.0f, victory_lock_timer - dt);
             if (start_game_req.exchange(false)) {
                 paused.store(false);
-                if (world.hud_mode != "PLAYING") {
+                if (world.hud_mode != "PLAYING" && !(world.hud_mode == "VICTORY" && victory_lock_timer > 0.0f)) {
                     if (world.hud_mode == "VICTORY" && carts[active_idx].meta.id == "neon-pulse-dash") {
                         npd.level_index = (npd.level_index + 1) % 18;
                     }
@@ -1476,19 +1478,23 @@ struct ZeroCopyConsoleEngine {
                 }
             }
             if (next_level_req.exchange(false)) {
-                paused.store(false);
-                if (carts[active_idx].meta.id == "neon-pulse-dash") {
-                    npd.level_index = (npd.level_index + 1) % 18;
+                if (!(world.hud_mode == "VICTORY" && victory_lock_timer > 0.0f)) {
+                    paused.store(false);
+                    if (carts[active_idx].meta.id == "neon-pulse-dash") {
+                        npd.level_index = (npd.level_index + 1) % 18;
+                    }
+                    boot_cartridge(active_idx, false);
+                    npd_wait_jump_release = true;
+                    audio.trigger_sfx("sfx_pickup", 0.9f, 1.15f);
                 }
-                boot_cartridge(active_idx, false);
-                npd_wait_jump_release = true;
-                audio.trigger_sfx("sfx_pickup", 0.9f, 1.15f);
             }
             if (restart_req.exchange(false)) {
-                paused.store(false);
-                boot_cartridge(active_idx, false);
-                npd_wait_jump_release = true;
-                audio.trigger_sfx("sfx_dash", 0.8f, 1.1f);
+                if (!(world.hud_mode == "VICTORY" && victory_lock_timer > 0.0f)) {
+                    paused.store(false);
+                    boot_cartridge(active_idx, false);
+                    npd_wait_jump_release = true;
+                    audio.trigger_sfx("sfx_dash", 0.8f, 1.1f);
+                }
             }
 
             uint32_t latched = buttons_latched.exchange(0, std::memory_order_relaxed);
@@ -1504,7 +1510,7 @@ struct ZeroCopyConsoleEngine {
             const auto& cart = carts[active_idx];
             const bool is_npd = (cart.meta.id == "neon-pulse-dash");
 
-            if ((world.hud_mode == "TITLE" || world.hud_mode == "VICTORY" || world.hud_mode == "DEFEAT") &&
+            if ((world.hud_mode == "TITLE" || (world.hud_mode == "VICTORY" && victory_lock_timer <= 0.0f) || world.hud_mode == "DEFEAT") &&
                 world.gamepad.was_pressed(Button::A)) {
                 paused.store(false);
                 if (is_npd && world.hud_mode == "VICTORY") {
@@ -1513,7 +1519,7 @@ struct ZeroCopyConsoleEngine {
                 boot_cartridge(active_idx, false);
                 npd_wait_jump_release = true;
                 audio.trigger_sfx("sfx_pickup", 0.9f, 1.05f);
-            } else if (is_npd && (world.hud_mode == "VICTORY" || world.hud_mode == "DEFEAT") &&
+            } else if (is_npd && ((world.hud_mode == "VICTORY" && victory_lock_timer <= 0.0f) || world.hud_mode == "DEFEAT") &&
                        world.gamepad.was_pressed(Button::B)) {
                 paused.store(false);
                 boot_cartridge(active_idx, false);
@@ -1611,6 +1617,7 @@ struct ZeroCopyConsoleEngine {
                     if (npd.cleared) {
                         world.hud_hp = 100;
                         world.hud_mode = "VICTORY";
+                        victory_lock_timer = 1.25f;
                         world.hud_clear_time = npd.elapsed;
                         world.hud_max_combo = npd.max_combo;
                         pending_haptics_ms.store(45u, std::memory_order_relaxed);

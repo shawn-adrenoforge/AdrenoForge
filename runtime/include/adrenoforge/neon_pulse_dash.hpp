@@ -427,7 +427,7 @@ public:
 
         // Place 3 Reachable Gold Stars across 28%, 58%, 88% with crystal jump-guide arcs leading right to each star!
         const float shard_xs[3] = { course_len * 0.28f, course_len * 0.58f, course_len * 0.88f };
-        const float shard_y = kids_mode ? 2.55f : 3.25f;
+        const float shard_y = kids_mode ? 2.15f : 3.25f;
         for (int s = 0; s < 3; ++s) {
             objects.push_back({NpdObjType::Shard, shard_xs[s], shard_y, 0.9f, 0.9f, shard_y, 0.0f, 0.0f, false, shard_xs[s], static_cast<float>(s)});
             add_crystal_arc(shard_xs[s] - 2.4f, 1.15f, shard_y - 0.15f, 3, 1.15f);
@@ -933,7 +933,7 @@ public:
                 }
                 sfx_queue.push_back({"sfx_crystal", 0.66f, scale_pitch});
                 emit_burst(o.x, o.y, 0.0f, 0.18f, 0.96f, 1.0f, 12, 5.2f, 0.11f, 0.32f, -4.0f);
-            } else if (o.type == NpdObjType::Shard && !o.flag && std::hypot(px - o.x, py - o.y) < (kids_mode ? 1.55f : 1.25f)) {
+            } else if (o.type == NpdObjType::Shard && !o.flag && std::hypot(px - o.x, py - o.y) < (kids_mode ? 2.05f : 1.25f)) {
                 // Reward 2: Gold Star Shard!
                 o.flag = true;
                 shards_collected++;
