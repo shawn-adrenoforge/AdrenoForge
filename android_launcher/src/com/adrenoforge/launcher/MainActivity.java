@@ -33,6 +33,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
     private native void nativeSetTargetFps(int fps);
     private native void nativeSetMuted(boolean muted);
     private native void nativeSwitchCartridge();
+    private native void nativeCycleSkin();
+    private native void nativeToggleKidsMode();
     private native void nativeSetInput(int buttonsMask, float stickX, float stickY);
     private native int nativePollHapticsMs();
     private native String nativeGetStatsJson();
@@ -133,6 +135,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
     }
 
     private void executePauseItem(int idx) {
+        boolean isNpd = (hudView != null && hudView.isNpdMode());
         if (idx == 0) {
             isPaused = false;
             nativeSetPaused(false);
@@ -140,12 +143,20 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
             isPaused = false;
             nativeRestartGame();
         } else if (idx == 2) {
-            targetFps = (targetFps == 120) ? 60 : 120;
-            nativeSetTargetFps(targetFps);
-            setRefreshRate((float) targetFps);
+            if (isNpd) {
+                nativeToggleKidsMode();
+            } else {
+                targetFps = (targetFps == 120) ? 60 : 120;
+                nativeSetTargetFps(targetFps);
+                setRefreshRate((float) targetFps);
+            }
         } else if (idx == 3) {
-            hudView.showPerf = !hudView.showPerf;
-            hudView.invalidate();
+            if (isNpd) {
+                nativeCycleSkin();
+            } else {
+                hudView.showPerf = !hudView.showPerf;
+                hudView.invalidate();
+            }
         } else if (idx == 4) {
             isMuted = !isMuted;
             nativeSetMuted(isMuted);
@@ -242,10 +253,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
     public boolean onTouchEvent(MotionEvent event) {
         float x = event.getX();
         float y = event.getY();
+        boolean isNpd = (hudView != null && hudView.isNpdMode());
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
             if ("TITLE".equals(hudView.mode)) {
                 if (hudView.rectSwitchBtn.contains(x, y)) {
                     nativeSwitchCartridge();
+                } else if (isNpd && hudView.rectSkinBtn.contains(x, y)) {
+                    nativeCycleSkin();
+                } else if (isNpd && hudView.rectKidsBtn.contains(x, y)) {
+                    nativeToggleKidsMode();
                 } else {
                     nativeStartGame();
                 }
@@ -269,7 +285,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
                 togglePause();
                 return true;
             }
-            // Intuitive touch fallback: left/right thirds move, center triggers slash/parry
+            if (isNpd) {
+                // Kid-friendly one-tap screen jump & double-jump!
+                buttonsMask |= BTN_A;
+                pushInput();
+                return true;
+            }
+            // Intuitive touch fallback for action cartridges
             float w = getWindow().getDecorView().getWidth();
             if (x < w * 0.28f) stickX = -0.9f;
             else if (x > w * 0.72f) stickX = 0.9f;
@@ -277,7 +299,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
             pushInput();
         } else if (event.getAction() == MotionEvent.ACTION_UP) {
             stickX = 0f;
-            buttonsMask &= ~(BTN_X | BTN_L1);
+            buttonsMask &= ~(BTN_A | BTN_X | BTN_L1);
             pushInput();
         }
         return true;

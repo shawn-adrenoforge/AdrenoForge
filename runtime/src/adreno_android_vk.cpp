@@ -834,6 +834,8 @@ struct ZeroCopyConsoleEngine {
     std::atomic<bool> start_game_req{false};
     std::atomic<bool> restart_req{false};
     std::atomic<bool> switch_requested{false};
+    std::atomic<bool> cycle_skin_req{false};
+    std::atomic<bool> toggle_kids_req{false};
     std::atomic<int>  target_fps{120};
     std::atomic<uint32_t> buttons_mask{0};
     std::atomic<uint32_t> buttons_latched{0};
@@ -1859,6 +1861,12 @@ struct ZeroCopyConsoleEngine {
                    << ",\"air_jumps\":" << npd.air_jumps_left
                    << ",\"has_shield\":" << (npd.has_shield ? 1 : 0)
                    << ",\"magnet_sec\":" << npd.magnet_timer
+                   << ",\"hearts\":" << npd.hearts
+                   << ",\"max_hearts\":" << npd.max_hearts
+                   << ",\"kids_mode\":" << (npd.kids_mode ? 1 : 0)
+                   << ",\"skin_id\":" << npd.skin_id
+                   << ",\"skin_name\":\"" << esc_json(NeonPulseDashEngine::skin_name(npd.skin_id)) << "\""
+                   << ",\"stage_name\":\"" << esc_json(npd.current_meta().name) << "\""
                    << ",\"banner\":\"" << esc_json(world.hud_banner_timer > 0.0f ? world.hud_banner : "") << "\""
                    << ",\"reloads\":" << hot_reload_count.load()
                    << ",\"luau\":\"" << (luau.is_native_codegen_enabled() ? "ARM64-JIT" : "VM") << "\"}";
@@ -1936,6 +1944,12 @@ JNIEXPORT void JNICALL Java_com_adrenoforge_launcher_MainActivity_nativeSetMuted
 }
 JNIEXPORT void JNICALL Java_com_adrenoforge_launcher_MainActivity_nativeSwitchCartridge(JNIEnv*, jobject) {
     if (adrenoforge::g_engine) adrenoforge::g_engine->switch_requested.store(true);
+}
+JNIEXPORT void JNICALL Java_com_adrenoforge_launcher_MainActivity_nativeCycleSkin(JNIEnv*, jobject) {
+    if (adrenoforge::g_engine) adrenoforge::g_engine->cycle_skin_req.store(true);
+}
+JNIEXPORT void JNICALL Java_com_adrenoforge_launcher_MainActivity_nativeToggleKidsMode(JNIEnv*, jobject) {
+    if (adrenoforge::g_engine) adrenoforge::g_engine->toggle_kids_req.store(true);
 }
 JNIEXPORT void JNICALL Java_com_adrenoforge_launcher_MainActivity_nativeSetInput(
     JNIEnv*, jobject, jint buttons_mask, jfloat stick_x, jfloat stick_y

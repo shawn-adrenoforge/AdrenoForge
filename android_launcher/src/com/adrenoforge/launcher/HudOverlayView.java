@@ -35,6 +35,10 @@ public class HudOverlayView extends View {
     public float bossHp = 0f, bossMaxHp = 0f, bossPosture = 0f, bossMaxPosture = 100f;
     public float beatPhase = 0f, beatFlash = 0f, magnetSec = 0f;
     public int crystals = 0, airJumps = 1;
+    public int hearts = 3, maxHearts = 3, skinId = 0;
+    public boolean kidsMode = true;
+    public String skinName = "草莓猫耳车";
+    public String stageName = "第1关 · 棉花糖晴空赛道";
     public boolean hasShield = false;
     public boolean showPerf = false;
     public boolean muted = false;
@@ -44,6 +48,8 @@ public class HudOverlayView extends View {
     public final RectF rectStartBtn = new RectF();
     public final RectF rectPauseBtn = new RectF();
     public final RectF rectSwitchBtn = new RectF();
+    public final RectF rectSkinBtn = new RectF();
+    public final RectF rectKidsBtn = new RectF();
     public final RectF[] rectPauseItems = new RectF[] {
         new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
@@ -94,7 +100,7 @@ public class HudOverlayView extends View {
         } catch (Throwable ignored) {}
     }
 
-    private boolean isNpdMode() {
+    public boolean isNpdMode() {
         return title != null && title.contains("Neon Pulse Dash");
     }
 
@@ -132,6 +138,12 @@ public class HudOverlayView extends View {
         airJumps = j.optInt("air_jumps", 1);
         hasShield = (j.optInt("has_shield", 0) != 0);
         magnetSec = (float) j.optDouble("magnet_sec", 0.0);
+        hearts = j.optInt("hearts", hearts);
+        maxHearts = Math.max(1, j.optInt("max_hearts", maxHearts));
+        kidsMode = (j.optInt("kids_mode", 1) != 0);
+        skinId = j.optInt("skin_id", skinId);
+        skinName = j.optString("skin_name", skinName);
+        stageName = j.optString("stage_name", stageName);
         invalidate();
     }
 
@@ -405,6 +417,42 @@ public class HudOverlayView extends View {
         c.drawCircle(cx + r * 0.52f, cy + r * 0.28f, r * 0.14f, pFill);
     }
 
+    private void drawHeartIcon(Canvas c, float cx, float cy, float r, boolean filled, float s) {
+        tmpPath.reset();
+        tmpPath.moveTo(cx, cy + r * 0.92f);
+        tmpPath.cubicTo(cx - r * 1.18f, cy + r * 0.25f, cx - r * 1.12f, cy - r * 0.88f, cx, cy - r * 0.28f);
+        tmpPath.cubicTo(cx + r * 1.12f, cy - r * 0.88f, cx + r * 1.18f, cy + r * 0.25f, cx, cy + r * 0.92f);
+        tmpPath.close();
+
+        if (filled) {
+            c.save();
+            c.translate(1.8f * s, 3.0f * s);
+            pFill.setShader(null);
+            pFill.setColor(CANDY_SHADOW);
+            c.drawPath(tmpPath, pFill);
+            c.restore();
+
+            pFill.setShader(new LinearGradient(cx, cy - r, cx, cy + r, Color.rgb(255, 110, 148), Color.rgb(235, 38, 86), Shader.TileMode.CLAMP));
+            c.drawPath(tmpPath, pFill);
+            pFill.setShader(null);
+
+            pStroke.setColor(CANDY_INK);
+            pStroke.setStrokeWidth(3.0f * s);
+            c.drawPath(tmpPath, pStroke);
+
+            // Cute white heart gloss dot
+            pFill.setColor(Color.argb(220, 255, 255, 255));
+            c.drawCircle(cx - r * 0.34f, cy - r * 0.24f, r * 0.17f, pFill);
+        } else {
+            pFill.setShader(null);
+            pFill.setColor(Color.rgb(224, 218, 232));
+            c.drawPath(tmpPath, pFill);
+            pStroke.setColor(Color.rgb(154, 146, 178));
+            pStroke.setStrokeWidth(2.6f * s);
+            c.drawPath(tmpPath, pStroke);
+        }
+    }
+
     private float drawSwitchControlItem(Canvas c, float x, float cy, String btnLabel,
                                         int topCol, int botCol, String desc, float s) {
         float rad = 17.5f * s;
@@ -424,17 +472,27 @@ public class HudOverlayView extends View {
         return rad * 2f + 8f * s + tw + 24f * s;
     }
 
-    private void drawCandyControlStrip(Canvas c, float W, float cy, float s) {
-        String[][] items = new String[][] {
+    private void drawCandyControlStrip(Canvas c, float W, float cy, boolean isTitle, float s) {
+        String[][] items = isTitle ? new String[][] {
+            {"A", "开始/跳跃"},
+            {"Y", "换赛车造型"},
+            {"X", "宝宝/挑战模式"},
+            {"L1", "赛车视角"},
+            {"◀▶", "选18关"}
+        } : new String[][] {
             {"A", "轻/高跳·二段跳"},
-            {"R2", "破盾冲刺"},
+            {"R2", "彩虹加速"},
             {"B", "空中下砸"},
-            {"L1", "3D视角"},
-            {"X", "存档"},
+            {"L1", "赛车视角"},
+            {"X", "存盘旗"},
             {"◀▶", "切18关"}
         };
-        int[] topCols = new int[] { MINT_TOP, MANGO_TOP, CORAL_TOP, BERRY_TOP, SKY_TOP, Color.rgb(120, 145, 255) };
-        int[] botCols = new int[] { MINT_BOT, MANGO_BOT, CORAL_BOT, BERRY_BOT, SKY_BOT, Color.rgb(75, 95, 225) };
+        int[] topCols = isTitle
+            ? new int[] { MINT_TOP, BERRY_TOP, CORAL_TOP, SKY_TOP, MANGO_TOP }
+            : new int[] { MINT_TOP, MANGO_TOP, CORAL_TOP, BERRY_TOP, SKY_TOP, Color.rgb(120, 145, 255) };
+        int[] botCols = isTitle
+            ? new int[] { MINT_BOT, BERRY_BOT, CORAL_BOT, SKY_BOT, MANGO_BOT }
+            : new int[] { MINT_BOT, MANGO_BOT, CORAL_BOT, BERRY_BOT, SKY_BOT, Color.rgb(75, 95, 225) };
 
         pText.setTypeface(tfCandyBold);
         pText.setTextSize(20f * s);
@@ -445,7 +503,7 @@ public class HudOverlayView extends View {
         float left = (W - totalW) * 0.5f;
         float h = 50f * s;
         drawCandyPill(c, left, cy - h * 0.5f, left + totalW, cy + h * 0.5f, h * 0.5f,
-            Color.argb(235, 255, 253, 245), Color.argb(235, 242, 236, 222), 3.4f * s, 4.5f * s);
+            Color.argb(238, 255, 253, 245), Color.argb(238, 242, 236, 222), 3.4f * s, 4.5f * s);
 
         float curX = left + 18f * s;
         for (int i = 0; i < items.length; i++) {
@@ -528,20 +586,20 @@ public class HudOverlayView extends View {
     }
 
     // =========================================================================
-    // NINTENDO CANDY-TOON TITLE SCREEN (MARIO WONDER / FALL GUYS VIBES)
+    // NINTENDO CANDY-TOON TITLE SCREEN (100% CHINESE MARIO-KART DRESS-UP HUB!)
     // =========================================================================
 
     private void drawCandyTitleScreen(Canvas c, float W, float H, float s, float tSec) {
-        // Airy sunny sky mist at very bottom only — keep bright blue sky & Mochi-Bot crystal clear!
-        pFill.setShader(new LinearGradient(0, H * 0.68f, 0, H,
-            Color.argb(0, 255, 252, 240), Color.argb(120, 255, 248, 228), Shader.TileMode.CLAMP));
-        c.drawRect(0, H * 0.68f, W, H, pFill);
+        // Airy sunny sky mist at very bottom only — keep bright sky & 3D Mochi-Kart crystal clear!
+        pFill.setShader(new LinearGradient(0, H * 0.72f, 0, H,
+            Color.argb(0, 255, 252, 240), Color.argb(115, 255, 248, 228), Shader.TileMode.CLAMP));
+        c.drawRect(0, H * 0.72f, W, H, pFill);
         pFill.setShader(null);
 
         // Top-Left Cute Glossy Badge
-        drawCandyPill(c, 32 * s, 26 * s, 430 * s, 86 * s, 30 * s, SKY_TOP, SKY_BOT, 4.2f * s, 5.5f * s);
+        drawCandyPill(c, 32 * s, 26 * s, 398 * s, 86 * s, 30 * s, SKY_TOP, SKY_BOT, 4.2f * s, 5.5f * s);
         drawStarIcon(c, 68 * s, 56 * s, 17 * s, true, s);
-        drawOutlinedText(c, "ADRENO 120HZ 糖果引擎", 98 * s, 66 * s, 25 * s,
+        drawOutlinedText(c, "糖果赛车引擎 · 120帧", 98 * s, 66 * s, 25 * s,
             tfCandyBold, Paint.Align.LEFT, Color.WHITE, CANDY_INK, 5.5f * s, 2f * s);
 
         // Top-Right Switch Cartridge Pill
@@ -557,78 +615,106 @@ public class HudOverlayView extends View {
         drawOutlinedText(c, "切换卡带", rectSwitchBtn.centerX() + 24 * s, rectSwitchBtn.centerY() + 10 * s, 27 * s,
             tfCandyBold, Paint.Align.CENTER, Color.WHITE, CANDY_INK, 5.5f * s, 2f * s);
 
-        // Giant Playful Tilted Nintendo Logo!
-        float logoBob = (float) Math.sin(tSec * 3.2) * 6f * s;
-        float logoY = H * 0.28f + logoBob;
+        // Giant Playful Tilted 100% Chinese Mario-Kart Logo!
+        float logoBob = (float) Math.sin(tSec * 3.2) * 5.5f * s;
+        float logoY = H * 0.245f + logoBob;
 
         c.save();
-        c.rotate(-3.2f, W * 0.5f, logoY);
-        drawOutlinedGradientText(c, "MOCHI PULSE", W * 0.5f, logoY, 114 * s,
-            tfCandyTitle, Paint.Align.CENTER, MANGO_TOP, Color.rgb(255, 112, 82),
-            CANDY_INK, 18 * s, 10 * s);
-        c.restore();
-
-        c.save();
-        c.rotate(2.4f, W * 0.5f, logoY + 96 * s);
-        drawOutlinedGradientText(c, "DASH!", W * 0.5f, logoY + 98 * s, 96 * s,
-            tfCandyTitle, Paint.Align.CENTER, Color.rgb(125, 246, 255), SKY_BOT,
-            CANDY_INK, 16 * s, 9 * s);
+        c.rotate(-2.8f, W * 0.5f, logoY);
+        drawOutlinedGradientText(c, "麻薯糖果赛车！", W * 0.5f, logoY, 118 * s,
+            tfCandyTitle, Paint.Align.CENTER, MANGO_TOP, Color.rgb(255, 108, 128),
+            CANDY_INK, 19 * s, 10 * s);
         c.restore();
 
         // Twinkling cartoon sparkles around Logo
         float sp1 = 0.85f + 0.25f * (float) Math.sin(tSec * 5.2);
         float sp2 = 0.85f + 0.25f * (float) Math.cos(tSec * 4.5);
-        drawSparkle4(c, W * 0.5f - 435 * s, logoY - 56 * s, 26 * s * sp1, MANGO_TOP, s);
-        drawSparkle4(c, W * 0.5f + 440 * s, logoY - 38 * s, 22 * s * sp2, Color.WHITE, s);
-        drawSparkle4(c, W * 0.5f - 220 * s, logoY + 72 * s, 18 * s * sp2, MINT_TOP, s);
-        drawSparkle4(c, W * 0.5f + 225 * s, logoY + 76 * s, 24 * s * sp1, CORAL_TOP, s);
+        drawSparkle4(c, W * 0.5f - 445 * s, logoY - 58 * s, 26 * s * sp1, MANGO_TOP, s);
+        drawSparkle4(c, W * 0.5f + 445 * s, logoY - 46 * s, 24 * s * sp2, Color.WHITE, s);
+        drawSparkle4(c, W * 0.5f - 410 * s, logoY + 26 * s, 18 * s * sp2, MINT_TOP, s);
+        drawSparkle4(c, W * 0.5f + 415 * s, logoY + 22 * s, 22 * s * sp1, SKY_TOP, s);
 
-        // Cream Subtitle Ribbon Pill
-        float subW = 790 * s, subH = 54 * s;
-        float subY = logoY + 130 * s;
-        drawCandyPill(c, (W - subW) * 0.5f, subY, (W + subW) * 0.5f, subY + subH, 27 * s,
-            CREAM_TOP, CREAM_BOT, 4.0f * s, 5.5f * s);
+        // Cream Subtitle Ribbon Pill (shows current selected stage!)
+        String subTxt = stageName + "  ·  18 关 3D 糖果大冒险";
         pText.setTypeface(tfCandyBold);
+        pText.setTextSize(24 * s);
+        float subW = Math.max(700 * s, pText.measureText(subTxt) + 90 * s);
+        float subH = 50 * s;
+        float subY = H * 0.315f;
+        drawCandyPill(c, (W - subW) * 0.5f, subY, (W + subW) * 0.5f, subY + subH, 25 * s,
+            CREAM_TOP, CREAM_BOT, 4.0f * s, 5.5f * s);
         pText.setTextAlign(Paint.Align.CENTER);
-        pText.setTextSize(25 * s);
         pText.setColor(CANDY_INK);
-        c.drawText("18 关 3D 糖果律动跑酷  ·  JOLT 120HZ 真实物理  ·  侧链电子乐", W * 0.5f, subY + 36 * s, pText);
+        c.drawText(subTxt, W * 0.5f, subY + 34 * s, pText);
 
-        // Giant Bouncy Q-弹 Squash-and-Stretch Start Pill
-        float bx = W * 0.5f, by = H * 0.655f;
-        float bw = 490 * s, bh = 104 * s;
+        // LIVE DRESS-UP (Y) & KIDS MODE (X) PILLS ROW (sits cleanly above Mochi-Kart!)
+        float rowY = H * 0.415f;
+        float pillH = 68 * s;
+        float skinW = 390 * s;
+        float kidsW = 390 * s;
+        float gap = 28 * s;
+        float rowL = W * 0.5f - (skinW + kidsW + gap) * 0.5f;
+
+        // Left: Live 3D Mario-Kart Dress-Up Button!
+        rectSkinBtn.set(rowL, rowY, rowL + skinW, rowY + pillH);
+        drawCandyPill(c, rectSkinBtn.left, rectSkinBtn.top, rectSkinBtn.right, rectSkinBtn.bottom,
+            34 * s, BERRY_TOP, BERRY_BOT, 4.4f * s, 6.0f * s);
+        drawCandyCircle(c, rectSkinBtn.left + 38 * s, rectSkinBtn.centerY(), 21 * s, MANGO_TOP, MANGO_BOT, 3.2f * s, 2f * s);
+        drawOutlinedText(c, "Y", rectSkinBtn.left + 38 * s, rectSkinBtn.centerY() + 8 * s, 23 * s,
+            tfCandyBold, Paint.Align.CENTER, Color.WHITE, CANDY_INK, 4.5f * s, 1f * s);
+        drawOutlinedText(c, "换装：" + skinName, rectSkinBtn.left + 72 * s, rectSkinBtn.centerY() + 10 * s, 26 * s,
+            tfCandyBold, Paint.Align.LEFT, Color.WHITE, CANDY_INK, 5.5f * s, 2f * s);
+
+        // Right: Kids Candy Mode (3 Hearts) vs Challenge Mode Toggle!
+        rectKidsBtn.set(rowL + skinW + gap, rowY, rowL + skinW + gap + kidsW, rowY + pillH);
+        drawCandyPill(c, rectKidsBtn.left, rectKidsBtn.top, rectKidsBtn.right, rectKidsBtn.bottom,
+            34 * s,
+            kidsMode ? CORAL_TOP : MANGO_TOP,
+            kidsMode ? CORAL_BOT : MANGO_BOT, 4.4f * s, 6.0f * s);
+        drawCandyCircle(c, rectKidsBtn.left + 38 * s, rectKidsBtn.centerY(), 21 * s, SKY_TOP, SKY_BOT, 3.2f * s, 2f * s);
+        drawOutlinedText(c, "X", rectKidsBtn.left + 38 * s, rectKidsBtn.centerY() + 8 * s, 23 * s,
+            tfCandyBold, Paint.Align.CENTER, Color.WHITE, CANDY_INK, 4.5f * s, 1f * s);
+        if (kidsMode) {
+            drawHeartIcon(c, rectKidsBtn.right - 38 * s, rectKidsBtn.centerY(), 15 * s, true, s);
+        }
+        drawOutlinedText(c, kidsMode ? "宝宝模式 · 3颗心" : "挑战模式 · 全速",
+            rectKidsBtn.left + 72 * s, rectKidsBtn.centerY() + 10 * s, 26 * s,
+            tfCandyBold, Paint.Align.LEFT, Color.WHITE, CANDY_INK, 5.5f * s, 2f * s);
+
+        // Giant Bouncy Q-弹 Start Pill positioned slightly right so Mochi-Kart shines 100% unobstructed on left!
+        float bx = W * 0.56f, by = H * 0.675f;
+        float bw = 460 * s, bh = 102 * s;
         rectStartBtn.set(bx - bw * 0.5f, by - bh * 0.5f, bx + bw * 0.5f, by + bh * 0.5f);
         float sx = 1.0f + 0.028f * (float) Math.sin(tSec * 5.0);
         float sy = 1.0f - 0.022f * (float) Math.sin(tSec * 5.0);
         c.save();
         c.scale(sx, sy, bx, by);
         drawCandyPill(c, rectStartBtn.left, rectStartBtn.top, rectStartBtn.right, rectStartBtn.bottom,
-            52 * s, MINT_TOP, MINT_BOT, 5.5f * s, 8.5f * s);
-        // Circular (A) face button on left of start pill
-        drawCandyCircle(c, rectStartBtn.left + 60 * s, by, 32 * s, MANGO_TOP, MANGO_BOT, 4.2f * s, 3.5f * s);
-        drawOutlinedText(c, "A", rectStartBtn.left + 60 * s, by + 12 * s, 36 * s,
+            51 * s, MINT_TOP, MINT_BOT, 5.5f * s, 8.5f * s);
+        drawCandyCircle(c, rectStartBtn.left + 58 * s, by, 31 * s, MANGO_TOP, MANGO_BOT, 4.2f * s, 3.5f * s);
+        drawOutlinedText(c, "A", rectStartBtn.left + 58 * s, by + 12 * s, 35 * s,
             tfCandyBold, Paint.Align.CENTER, Color.WHITE, CANDY_INK, 6.5f * s, 1.5f * s);
-        drawOutlinedText(c, "开始冲刺！", bx + 28 * s, by + 16 * s, 46 * s,
+        drawOutlinedText(c, "开始赛跑！", bx + 28 * s, by + 16 * s, 46 * s,
             tfCandyBold, Paint.Align.CENTER, Color.WHITE, CANDY_INK, 8.5f * s, 3.5f * s);
         c.restore();
 
-        // Bottom Colorful Switch Control Strip
-        drawCandyControlStrip(c, W, H * 0.855f, s);
+        // Bottom Colorful Switch Control Strip (100% Chinese!)
+        drawCandyControlStrip(c, W, H * 0.855f, true, s);
 
-        // Compact hardware pill at bottom
-        String hwText = String.format("%s · %s · Jolt v5.2 120Hz · Luau %s", gpuName, tfLabel, luauMode);
+        // Subtle hardware footer pill
+        String hwText = String.format("%s · 120Hz 糖果卡通引擎 · 点击屏幕也能跳跃！", gpuName);
         pText.setTypeface(tfCandyBold);
         pText.setTextSize(18 * s);
         float hwW = pText.measureText(hwText) + 46 * s;
         drawCandyPill(c, (W - hwW) * 0.5f, H * 0.915f, (W + hwW) * 0.5f, H * 0.915f + 36 * s, 18 * s,
-            Color.argb(200, 30, 27, 75), Color.argb(220, 44, 38, 102), 2.5f * s, 0f);
+            Color.argb(195, 30, 27, 75), Color.argb(215, 44, 38, 102), 2.5f * s, 0f);
         pText.setTextAlign(Paint.Align.CENTER);
         pText.setColor(Color.rgb(225, 240, 255));
         c.drawText(hwText, W * 0.5f, H * 0.915f + 24.5f * s, pText);
     }
 
     // =========================================================================
-    // NINTENDO CANDY-TOON IN-GAME HUD
+    // NINTENDO CANDY-TOON IN-GAME HUD (100% CHINESE + 3 GLOSSY HEARTS!)
     // =========================================================================
 
     private void drawCandyCombatHud(Canvas c, float W, float H, float s, float tSec) {
@@ -640,18 +726,18 @@ public class HudOverlayView extends View {
         drawCandyPill(c, cardL, cardT, cardL + cardW, cardT + cardH, 32 * s,
             CREAM_TOP, CREAM_BOT, 4.6f * s, 6.5f * s);
 
-        // Overlapping Sunny-Yellow Circular Stage Medal
+        // Overlapping Sunny-Yellow Circular Stage Medal (100% Chinese!)
         float medalCx = 78 * s, medalCy = cardT + cardH * 0.5f, medalR = 54 * s;
         drawCandyCircle(c, medalCx, medalCy, medalR, MANGO_TOP, MANGO_BOT, 4.8f * s, 5.5f * s);
         pText.setTypeface(tfCandyBold);
         pText.setTextAlign(Paint.Align.CENTER);
-        pText.setTextSize(17 * s);
+        pText.setTextSize(19 * s);
         pText.setColor(CANDY_INK);
-        c.drawText("STAGE", medalCx, medalCy - 12 * s, pText);
+        c.drawText("关卡", medalCx, medalCy - 12 * s, pText);
         drawOutlinedText(c, String.format("%02d", wave), medalCx, medalCy + 28 * s, 44 * s,
             tfCandyTitle, Paint.Align.CENTER, Color.WHITE, CANDY_INK, 7.0f * s, 2.5f * s);
 
-        // Inside Stage Card: Title + Percentage
+        // Inside Stage Card: Stage Progress + Percentage
         float ix = cardL + 72 * s;
         float barW = cardW - 96 * s;
         pText.setTypeface(tfCandyBold);
@@ -676,11 +762,9 @@ public class HudOverlayView extends View {
         pFill.setShader(new LinearGradient(ix, barT, ix + barW, barT, SKY_TOP, MINT_TOP, Shader.TileMode.CLAMP));
         c.drawRoundRect(tmpRect, 14 * s, 14 * s, pFill);
         pFill.setShader(null);
-        // Glossy stripe inside progress fill
         tmpShine.set(ix + 6 * s, barT + 4 * s, Math.min(ix + barW - 6 * s, fillR - 6 * s), barT + 12 * s);
         pFill.setColor(Color.argb(140, 255, 255, 255));
         c.drawRoundRect(tmpShine, 4 * s, 4 * s, pFill);
-        // Bar outline
         tmpRect.set(ix, barT, ix + barW, barB);
         pStroke.setColor(CANDY_INK);
         pStroke.setStrokeWidth(3.4f * s);
@@ -695,47 +779,60 @@ public class HudOverlayView extends View {
         pText.setTextAlign(Paint.Align.LEFT);
         pText.setTextSize(19 * s);
         pText.setColor(Color.rgb(92, 84, 134));
-        c.drawText("金星碎片 " + energy + "/3", ix + 152 * s, starY + 7 * s, pText);
+        c.drawText("金星 " + energy + "/3 · " + skinName, ix + 150 * s, starY + 7 * s, pText);
 
-        // 2. POWERUP & DOUBLE-JUMP CANDY PILLS (UNDER TOP-LEFT CARD)
+        // 2. HEARTS + POWERUP & DOUBLE-JUMP CANDY PILLS (UNDER TOP-LEFT CARD)
         float py = cardT + cardH + 14 * s;
         float px = 34 * s;
-        float pillH = 44 * s;
+        float pillH = 46 * s;
+
+        // Feature 1: 3 Glossy Red-Pink Cartoon Hearts Capsule in Kids Mode!
+        if (kidsMode) {
+            float hW = 160 * s;
+            drawCandyPill(c, px, py, px + hW, py + pillH, 23 * s, CREAM_TOP, CREAM_BOT, 3.8f * s, 4.5f * s);
+            for (int hi = 0; hi < maxHearts; hi++) {
+                float hx = px + 34 * s + hi * 46 * s;
+                float hy = py + pillH * 0.5f + 1 * s;
+                float hPop = (hi < hearts) ? (1.0f + kickPulse * 0.07f) : 1.0f;
+                drawHeartIcon(c, hx, hy, 15.5f * s * hPop, hi < hearts, s);
+            }
+            px += hW + 12 * s;
+        }
 
         // Crystal Gem Counter Pill
-        float gemW = 148 * s;
-        drawCandyPill(c, px, py, px + gemW, py + pillH, 22 * s, SKY_TOP, SKY_BOT, 3.6f * s, 4.5f * s);
-        drawGemIcon(c, px + 30 * s, py + pillH * 0.5f, 13.5f * s, s);
-        drawOutlinedText(c, String.valueOf(crystals), px + 56 * s, py + 31 * s, 25 * s,
+        float gemW = 138 * s;
+        drawCandyPill(c, px, py, px + gemW, py + pillH, 23 * s, SKY_TOP, SKY_BOT, 3.6f * s, 4.5f * s);
+        drawGemIcon(c, px + 28 * s, py + pillH * 0.5f, 13.5f * s, s);
+        drawOutlinedText(c, String.valueOf(crystals), px + 54 * s, py + 32 * s, 25 * s,
             tfCandyBold, Paint.Align.LEFT, Color.WHITE, CANDY_INK, 5.2f * s, 1.5f * s);
         px += gemW + 12 * s;
 
         // Scheme A Double-Jump Tactical Pill
         boolean djReady = (airJumps > 0);
         float djW = 166 * s;
-        drawCandyPill(c, px, py, px + djW, py + pillH, 22 * s,
+        drawCandyPill(c, px, py, px + djW, py + pillH, 23 * s,
             djReady ? MANGO_TOP : Color.rgb(225, 225, 236),
             djReady ? MANGO_BOT : Color.rgb(186, 188, 206), 3.6f * s, 4.5f * s);
         drawCandyCircle(c, px + 26 * s, py + pillH * 0.5f, 11 * s,
             djReady ? MINT_TOP : Color.rgb(160, 164, 182),
             djReady ? MINT_BOT : Color.rgb(130, 134, 152), 2.5f * s, 0f);
-        drawOutlinedText(c, djReady ? "二段跳 OK" : "充能中", px + 46 * s, py + 30 * s, 21 * s,
+        drawOutlinedText(c, djReady ? "二段跳 OK" : "充能中", px + 46 * s, py + 31 * s, 21 * s,
             tfCandyBold, Paint.Align.LEFT, Color.WHITE, CANDY_INK, 4.8f * s, 1.5f * s);
         px += djW + 12 * s;
 
         if (hasShield) {
-            float shW = 152 * s;
-            drawCandyPill(c, px, py, px + shW, py + pillH, 22 * s, MINT_TOP, MINT_BOT, 3.6f * s, 4.5f * s);
+            float shW = 156 * s;
+            drawCandyPill(c, px, py, px + shW, py + pillH, 23 * s, MINT_TOP, MINT_BOT, 3.6f * s, 4.5f * s);
             drawShieldIcon(c, px + 28 * s, py + pillH * 0.5f, 13 * s, s);
-            drawOutlinedText(c, "护盾 ON", px + 50 * s, py + 30 * s, 21 * s,
+            drawOutlinedText(c, "糖果护盾", px + 48 * s, py + 31 * s, 21 * s,
                 tfCandyBold, Paint.Align.LEFT, Color.WHITE, CANDY_INK, 4.8f * s, 1.5f * s);
             px += shW + 12 * s;
         }
         if (magnetSec > 0.05f) {
-            float mgW = 156 * s;
-            drawCandyPill(c, px, py, px + mgW, py + pillH, 22 * s, BERRY_TOP, BERRY_BOT, 3.6f * s, 4.5f * s);
+            float mgW = 162 * s;
+            drawCandyPill(c, px, py, px + mgW, py + pillH, 23 * s, BERRY_TOP, BERRY_BOT, 3.6f * s, 4.5f * s);
             drawMagnetIcon(c, px + 28 * s, py + pillH * 0.5f, 12.5f * s, s);
-            drawOutlinedText(c, String.format("%.1fs", magnetSec), px + 54 * s, py + 30 * s, 22 * s,
+            drawOutlinedText(c, String.format("吸星 %.1f秒", magnetSec), px + 50 * s, py + 31 * s, 21 * s,
                 tfCandyBold, Paint.Align.LEFT, Color.WHITE, CANDY_INK, 4.8f * s, 1.5f * s);
         }
 
@@ -751,12 +848,11 @@ public class HudOverlayView extends View {
                 54 * s, py + pillH + 40 * s, pText);
         }
 
-        // 3. TOP-RIGHT ROUND PAUSE PILL + BOUNCY TILTED COMBO STICKER
+        // 3. TOP-RIGHT ROUND PAUSE PILL + BOUNCY TILTED 100% CHINESE COMBO STICKER
         float pauseR = 34 * s;
         float pauseCx = W - 64 * s, pauseCy = 64 * s;
         rectPauseBtn.set(pauseCx - pauseR, pauseCy - pauseR, pauseCx + pauseR, pauseCy + pauseR);
         drawCandyCircle(c, pauseCx, pauseCy, pauseR, CORAL_TOP, CORAL_BOT, 4.4f * s, 5.5f * s);
-        // Clean chunky white pause bars
         pFill.setShader(null);
         pFill.setColor(Color.WHITE);
         tmpRect.set(pauseCx - 13 * s, pauseCy - 14 * s, pauseCx - 4 * s, pauseCy + 14 * s);
@@ -764,9 +860,9 @@ public class HudOverlayView extends View {
         tmpRect.set(pauseCx + 4 * s, pauseCy - 14 * s, pauseCx + 13 * s, pauseCy + 14 * s);
         c.drawRoundRect(tmpRect, 4 * s, 4 * s, pFill);
 
-        // Tilted Bouncy Combo Sticker Badge
-        float cw = 264 * s, ch = 108 * s;
-        float ccx = W - 266 * s, ccy = 82 * s;
+        // Tilted Bouncy Combo Sticker Badge (100% Chinese!)
+        float cw = 256 * s, ch = 108 * s;
+        float ccx = W - 262 * s, ccy = 82 * s;
         float comboPop = 1.0f + kickPulse * 0.055f + (beatFlash > 0.05f ? 0.04f : 0f);
         c.save();
         c.rotate(-4.0f, ccx, ccy);
@@ -775,17 +871,17 @@ public class HudOverlayView extends View {
             MANGO_TOP, Color.rgb(255, 134, 62), 4.8f * s, 6.5f * s);
         drawOutlinedText(c, "x" + Math.max(1, combo), ccx - cw * 0.5f + 24 * s, ccy + 24 * s, 66 * s,
             tfCandyTitle, Paint.Align.LEFT, Color.WHITE, CANDY_INK, 9.0f * s, 3.0f * s);
-        drawOutlinedText(c, "FEVER!", ccx + cw * 0.5f - 22 * s, ccy - 4 * s, 26 * s,
+        drawOutlinedText(c, combo >= 4 ? "超厉害!" : "连击!", ccx + cw * 0.5f - 22 * s, ccy - 4 * s, 28 * s,
             tfCandyTitle, Paint.Align.RIGHT, Color.rgb(255, 250, 190), CANDY_INK, 5.5f * s, 2.0f * s);
-        drawOutlinedText(c, "COMBO", ccx + cw * 0.5f - 24 * s, ccy + 28 * s, 20 * s,
+        drawOutlinedText(c, kidsMode ? "宝宝模式" : "挑战模式", ccx + cw * 0.5f - 22 * s, ccy + 28 * s, 20 * s,
             tfCandyBold, Paint.Align.RIGHT, Color.WHITE, CANDY_INK, 4.5f * s, 1.5f * s);
         c.restore();
 
-        // 4. DYNAMIC CENTER SPEECH-RIBBON BANNER
+        // 4. DYNAMIC CENTER PRAISE SPEECH-RIBBON BANNER
         if (banner != null && banner.length() > 0) {
             pText.setTypeface(tfCandyBold);
             pText.setTextSize(26 * s);
-            float bw = Math.min(W * 0.68f, Math.max(430 * s, pText.measureText(banner) + 128 * s));
+            float bw = Math.min(W * 0.72f, Math.max(430 * s, pText.measureText(banner) + 128 * s));
             float bx0 = (W - bw) * 0.5f;
             float by0 = 172 * s;
             float bh = 58 * s;
@@ -803,28 +899,23 @@ public class HudOverlayView extends View {
         float cx = W * 0.5f;
         boolean hitWindow = (bp <= 0.18f || bp >= 0.82f);
 
-        // Cream capsule rail
         drawCandyPill(c, cx - halfW - 22 * s, beatY - 21 * s, cx + halfW + 22 * s, beatY + 21 * s, 21 * s,
             Color.argb(235, 255, 253, 245), Color.argb(235, 240, 232, 218), 3.8f * s, 4.5f * s);
-        // Inner soft lavender groove
         tmpRect.set(cx - halfW, beatY - 6 * s, cx + halfW, beatY + 6 * s);
         pFill.setShader(null);
         pFill.setColor(Color.rgb(220, 214, 238));
         c.drawRoundRect(tmpRect, 6 * s, 6 * s, pFill);
 
-        // Secondary upcoming candy beads (half-beat offset)
         float dist2 = ((1.5f - bp) % 1f) * (halfW - 14 * s);
         drawCandyCircle(c, cx - dist2, beatY, 8.5f * s, BERRY_TOP, BERRY_BOT, 2.2f * s, 0f);
         drawCandyCircle(c, cx + dist2, beatY, 8.5f * s, BERRY_TOP, BERRY_BOT, 2.2f * s, 0f);
 
-        // Primary converging glossy candy orbs on every quarter-note beat!
         float dist = (1f - bp) * (halfW - 14 * s);
         int orbTop = (beatFlash > 0.05f || hitWindow) ? MANGO_TOP : SKY_TOP;
         int orbBot = (beatFlash > 0.05f || hitWindow) ? CORAL_TOP : SKY_BOT;
         drawCandyCircle(c, cx - dist, beatY, 13.5f * s, orbTop, orbBot, 3.0f * s, 1.8f * s);
         drawCandyCircle(c, cx + dist, beatY, 13.5f * s, orbTop, orbBot, 3.0f * s, 1.8f * s);
 
-        // Pulsing Golden Beat Star in the center!
         float starR = (21f + kickPulse * 8.5f + (beatFlash > 0.05f ? 5f : 0f)) * s;
         if (beatFlash > 0.05f || hitWindow) {
             pFill.setColor(Color.argb(120, 255, 232, 92));
@@ -832,22 +923,20 @@ public class HudOverlayView extends View {
         }
         drawStarIcon(c, cx, beatY, starR, true, s);
 
-        // 6. BOTTOM BOSS HP GAUGE (KING GUMMY-BOT) OR CLEAN SWITCH CONTROL STRIP
+        // 6. BOTTOM BOSS HP GAUGE (糖果大王) OR CLEAN SWITCH CONTROL STRIP
         if (hasBoss) {
             float bw = 880 * s, bh = 114 * s;
             float bx0 = (W - bw) * 0.5f, by0 = H - bh - 24 * s;
             drawCandyPill(c, bx0, by0, bx0 + bw, by0 + bh, 34 * s,
                 CREAM_TOP, CREAM_BOT, 5.0f * s, 7.0f * s);
 
-            // Golden Crown Icon + Boss Name
             drawCrownIcon(c, bx0 + 46 * s, by0 + 31 * s, 18 * s, s);
-            drawOutlinedText(c, bossName, bx0 + 78 * s, by0 + 39 * s, 26 * s,
+            drawOutlinedText(c, bossName, bx0 + 78 * s, by0 + 39 * s, 27 * s,
                 tfCandyBold, Paint.Align.LEFT, BERRY_BOT, Color.WHITE, 4.0f * s, 0f);
-            drawOutlinedText(c, String.format("HP %.0f / %.0f", bossHp, bossMaxHp),
+            drawOutlinedText(c, String.format("体力 %.0f / %.0f", bossHp, bossMaxHp),
                 bx0 + bw - 34 * s, by0 + 39 * s, 25 * s,
                 tfCandyBold, Paint.Align.RIGHT, CORAL_BOT, Color.WHITE, 4.0f * s, 0f);
 
-            // Juicy Rounded Strawberry-Coral Boss HP Bar
             float ibx = bx0 + 34 * s, ibw = bw - 68 * s;
             float hbT = by0 + 50 * s, hbB = by0 + 80 * s;
             tmpRect.set(ibx, hbT, ibx + ibw, hbB);
@@ -871,7 +960,6 @@ public class HudOverlayView extends View {
             pStroke.setStrokeWidth(3.6f * s);
             c.drawRoundRect(tmpRect, 15 * s, 15 * s, pStroke);
 
-            // Sunny-Mango Crown Shield Sub-bar
             float pw2 = ibw * 0.68f, px2 = (W - pw2) * 0.5f;
             tmpRect.set(px2, by0 + 88 * s, px2 + pw2, by0 + 101 * s);
             pFill.setColor(Color.rgb(230, 224, 212));
@@ -884,7 +972,7 @@ public class HudOverlayView extends View {
             pStroke.setStrokeWidth(2.4f * s);
             c.drawRoundRect(tmpRect, 7 * s, 7 * s, pStroke);
         } else {
-            drawCandyControlStrip(c, W, H - 36 * s, s);
+            drawCandyControlStrip(c, W, H - 36 * s, false, s);
         }
     }
 
@@ -893,19 +981,19 @@ public class HudOverlayView extends View {
         pFill.setColor(Color.argb(150, 26, 36, 86));
         c.drawRect(0, 0, W, H, pFill);
 
-        // Left: Chunky Cream Pause Card
-        float mx = W * 0.11f, my = H * 0.14f, mw = 670 * s, mh = 760 * s;
+        // Left: Chunky Cream Pause Card (100% Chinese + Kids Mode & Dress-Up!)
+        float mx = W * 0.11f, my = H * 0.14f, mw = 680 * s, mh = 760 * s;
         drawCandyPill(c, mx, my, mx + mw, my + mh, 40 * s, CREAM_TOP, CREAM_BOT, 5.5f * s, 9.0f * s);
-        drawOutlinedText(c, "暂停菜单  PAUSE", mx + 44 * s, my + 78 * s, 44 * s,
+        drawOutlinedText(c, "休息一下 · 暂停菜单", mx + 44 * s, my + 78 * s, 42 * s,
             tfCandyTitle, Paint.Align.LEFT, MANGO_BOT, CANDY_INK, 7.5f * s, 3.0f * s);
 
         String[] labels = new String[] {
-            "继续冲刺  RESUME",
-            "重开本关  RESTART STAGE",
-            "刷屏率: " + (targetFps == 60 ? "60HZ 省电" : "120HZ 满帧"),
-            "性能监控 HUD: " + (showPerf ? "已开启" : "已隐藏"),
-            "侧链音乐/音效: " + (muted ? "静音" : "AAudio 开启"),
-            "切换游戏卡带  [R1]"
+            "继续赛跑！",
+            "重新开始这一关",
+            "游玩模式：" + (kidsMode ? "宝宝糖果模式（3颗心）" : "挑战竞速模式（全速）"),
+            "更换赛车造型：" + skinName,
+            "音乐和音效：" + (muted ? "静音" : "已开启"),
+            "切换其他游戏卡带 [R1]"
         };
         for (int i = 0; i < 6; i++) {
             float iy = my + 118 * s + i * 98 * s;
@@ -918,53 +1006,53 @@ public class HudOverlayView extends View {
                 sel ? 4.4f * s : 3.0f * s, sel ? 5.5f * s : 3.0f * s);
             if (sel) {
                 drawOutlinedText(c, "▶  " + labels[i], rectPauseItems[i].left + 32 * s, rectPauseItems[i].centerY() + 11 * s,
-                    29 * s, tfCandyBold, Paint.Align.LEFT, Color.WHITE, CANDY_INK, 5.8f * s, 2.0f * s);
+                    28 * s, tfCandyBold, Paint.Align.LEFT, Color.WHITE, CANDY_INK, 5.8f * s, 2.0f * s);
             } else {
                 pText.setTypeface(tfCandyBold);
                 pText.setTextAlign(Paint.Align.LEFT);
-                pText.setTextSize(28 * s);
+                pText.setTextSize(27 * s);
                 pText.setColor(CANDY_INK);
                 c.drawText("    " + labels[i], rectPauseItems[i].left + 32 * s, rectPauseItems[i].centerY() + 11 * s, pText);
             }
         }
 
-        // Right: Candy AI Live-Link Info Card
-        float lx = mx + mw + 44 * s, ly = my, lw = 690 * s, lh = 760 * s;
+        // Right: Candy Garage & Live Info Card
+        float lx = mx + mw + 44 * s, ly = my, lw = 680 * s, lh = 760 * s;
         drawCandyPill(c, lx, ly, lx + lw, ly + lh, 40 * s, CREAM_TOP, CREAM_BOT, 5.5f * s, 9.0f * s);
-        drawOutlinedText(c, "AI LIVE-LINK 热重载", lx + 44 * s, ly + 78 * s, 40 * s,
+        drawOutlinedText(c, "糖果车库 · 赛车小贴士", lx + 44 * s, ly + 78 * s, 40 * s,
             tfCandyTitle, Paint.Align.LEFT, BERRY_BOT, CANDY_INK, 7.0f * s, 3.0f * s);
 
         drawCandyPill(c, lx + 42 * s, ly + 116 * s, lx + lw - 42 * s, ly + 178 * s, 24 * s,
-            MINT_TOP, MINT_BOT, 3.8f * s, 4.5f * s);
-        drawOutlinedText(c, "● WIFI 热更新就绪 (:19877)", lx + 74 * s, ly + 157 * s, 27 * s,
+            CORAL_TOP, CORAL_BOT, 3.8f * s, 4.5f * s);
+        drawOutlinedText(c, "当前座驾：" + skinName, lx + 74 * s, ly + 157 * s, 27 * s,
             tfCandyBold, Paint.Align.LEFT, Color.WHITE, CANDY_INK, 5.2f * s, 1.5f * s);
 
         pText.setTypeface(tfCandyBold);
         pText.setTextAlign(Paint.Align.LEFT);
         pText.setTextSize(26 * s);
         pText.setColor(CANDY_INK);
-        c.drawText("已热重载次数:  " + reloads, lx + 46 * s, ly + 244 * s, pText);
-        c.drawText("原生 GPU:  " + gpuName, lx + 46 * s, ly + 306 * s, pText);
-        c.drawText("硬件预旋转:  " + tfLabel + " (4x MSAA GMEM)", lx + 46 * s, ly + 368 * s, pText);
-        c.drawText("物理/脚本:  Jolt v5.2 120Hz · Luau " + luauMode, lx + 46 * s, ly + 430 * s, pText);
-        c.drawText(String.format("实测性能:  %.1f FPS | GPU %.2f ms", fps, gpuMs), lx + 46 * s, ly + 492 * s, pText);
+        c.drawText("★  按 A 键或点屏幕都能跳高高！", lx + 46 * s, ly + 250 * s, pText);
+        c.drawText("★  空中再按一次 A 可以炫酷二段跳！", lx + 46 * s, ly + 312 * s, pText);
+        c.drawText("★  按 L1 可以切到马里奥赛车追尾视角！", lx + 46 * s, ly + 374 * s, pText);
+        c.drawText("★  连续吃水晶会弹出八音盒音乐喔！", lx + 46 * s, ly + 436 * s, pText);
+        c.drawText("★  方向键 ◀ / ▶ 可以随便挑 18 条赛道！", lx + 46 * s, ly + 498 * s, pText);
 
-        pText.setTextSize(23 * s);
+        pText.setTextSize(21 * s);
         pText.setColor(Color.rgb(92, 86, 134));
-        c.drawText("在电脑上通过 MCP 推送新 .agpak 到掌机 :19877，", lx + 46 * s, ly + 606 * s, pText);
-        c.drawText("无需重装 APK，3 秒内热更新关卡与玩法。", lx + 46 * s, ly + 648 * s, pText);
+        c.drawText(String.format("引擎状态: %s · %.0f FPS · GPU %.2f ms · 热重载 :19877", gpuName, fps, gpuMs),
+            lx + 46 * s, ly + 635 * s, pText);
     }
 
     private void drawCandyEndOverlay(Canvas c, float W, float H, float s, boolean victory, float tSec) {
         pFill.setShader(null);
-        pFill.setColor(Color.argb(150, 26, 36, 86));
+        pFill.setColor(Color.argb(145, 26, 36, 86));
         c.drawRect(0, 0, W, H, pFill);
 
         float cw = 960 * s, ch = 640 * s;
         float cx = (W - cw) * 0.5f, cy = (H - ch) * 0.5f;
         drawCandyPill(c, cx, cy, cx + cw, cy + ch, 44 * s, CREAM_TOP, CREAM_BOT, 6.0f * s, 10.0f * s);
 
-        drawOutlinedGradientText(c, victory ? "STAGE CLEAR!" : "TRY AGAIN!", W * 0.5f, cy + 126 * s, 86 * s,
+        drawOutlinedGradientText(c, victory ? "太棒啦！通关啦！" : "加油！再来一次！", W * 0.5f, cy + 126 * s, 82 * s,
             tfCandyTitle, Paint.Align.CENTER,
             victory ? MANGO_TOP : CORAL_TOP, victory ? Color.rgb(255, 132, 54) : CORAL_BOT,
             CANDY_INK, 14 * s, 7 * s);
@@ -976,12 +1064,11 @@ public class HudOverlayView extends View {
             drawStarIcon(c, sx, sy, i == 1 ? 46 * s : 38 * s, i < energy, s);
         }
 
-        // Stats pills
         pText.setTypeface(tfCandyBold);
         pText.setTextAlign(Paint.Align.CENTER);
         pText.setTextSize(32 * s);
         pText.setColor(CANDY_INK);
-        c.drawText(String.format("通关用时 %s   ·   最高连击 %dx   ·   水晶 ◆ %d",
+        c.drawText(String.format("用时 %s   ·   最高连击 %d次   ·   糖果水晶 %d颗",
             formatTime(clearTime), maxCombo, crystals), W * 0.5f, cy + 382 * s, pText);
 
         // Bouncy Replay Pill
@@ -992,7 +1079,7 @@ public class HudOverlayView extends View {
         c.scale(sc, sc, bx, by);
         drawCandyPill(c, rectReplayBtn.left, rectReplayBtn.top, rectReplayBtn.right, rectReplayBtn.bottom,
             48 * s, MINT_TOP, MINT_BOT, 5.0f * s, 7.0f * s);
-        drawOutlinedText(c, "按 A 再来一局！", bx, by + 13 * s, 38 * s,
+        drawOutlinedText(c, "按 A 再玩一局！", bx, by + 13 * s, 38 * s,
             tfCandyBold, Paint.Align.CENTER, Color.WHITE, CANDY_INK, 7.0f * s, 2.5f * s);
         c.restore();
     }

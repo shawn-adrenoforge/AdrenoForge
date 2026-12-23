@@ -133,14 +133,31 @@ int main(int argc, char** argv) {
         bool rewards_4_ok = (reward_types_mask == 15);
         bool moving_obstacles_ok = (moving_hazards >= 20);
 
-        npd.load_level(17, &phys); // Also verify Lv.18 Boss + high-poly CAD 3D mesh generation!
+        // Verify Kids Candy Mode: hitting a spike drops 3->2 hearts + 2.0s invuln WITHOUT dying!
+        npd.kids_mode = true;
+        npd.load_level(0, &phys);
+        npd.objects.clear();
+        npd.objects.push_back({adrenoforge::NpdObjType::Spike, npd.px + 1.5f, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false, npd.px + 1.5f, 0.0f});
+        for (int f = 0; f < 25; ++f) {
+            adrenoforge::NpdInput in{};
+            npd.update(1.0f / 60.0f, in, &phys);
+        }
+        bool kids_hearts_ok = (!npd.dead) && (npd.hearts == 2) && (npd.invuln_timer > 1.2f);
+
+        // Verify all 5 Mario-Kart 3D dress-up skins + Lv.18 Boss mesh generation!
+        npd.load_level(17, &phys);
         std::vector<adrenoforge::Vertex3D> ov, fv;
         std::vector<uint32_t> oi, fi;
         adrenoforge::Vec3f eye{}, tgt{};
-        npd.build_3d_scene(ov, oi, fv, fi, phys, eye, tgt);
+        bool skins_5_ok = true;
+        for (int sk = 0; sk < 5; ++sk) {
+            npd.skin_id = sk;
+            npd.build_3d_scene(ov, oi, fv, fi, phys, eye, tgt);
+            if (ov.size() < 4000) skins_5_ok = false;
+        }
         bool var_jump_ok = (long_peak > short_peak + 0.65f);
         bool all_ok = rep.all_passed && (stages_ok == 18) && var_jump_ok && no_repeat_hop_ok &&
-                      double_jump_ok && rewards_4_ok && moving_obstacles_ok && (ov.size() > 4000);
+                      double_jump_ok && rewards_4_ok && moving_obstacles_ok && kids_hearts_ok && skins_5_ok;
 
         std::cout << std::fixed << std::setprecision(3)
                   << "{\n"
@@ -169,6 +186,8 @@ int main(int argc, char** argv) {
                   << "  \"npd_hold_jump_launches\": " << jump_launches << ",\n"
                   << "  \"npd_moving_hazards_lv1\": " << moving_hazards << ",\n"
                   << "  \"npd_4_reward_types_ok\": " << (rewards_4_ok ? "true" : "false") << ",\n"
+                  << "  \"npd_kids_hearts_survive_ok\": " << (kids_hearts_ok ? "true" : "false") << ",\n"
+                  << "  \"npd_5_kart_skins_ok\": " << (skins_5_ok ? "true" : "false") << ",\n"
                   << "  \"npd_3d_verts\": " << ov.size() << "\n"
                   << "}\n";
         return all_ok ? 0 : 6;

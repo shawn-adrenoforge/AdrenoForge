@@ -41,7 +41,8 @@ public:
         DoubleJump,
         BeatPerfect,
         ShieldBreak,
-        CrystalChime
+        CrystalChime,
+        Boing
     };
 
     struct Voice {
@@ -103,7 +104,8 @@ public:
         if (id.find("double_jump") != std::string::npos)       { tp = SfxType::DoubleJump;   dur = 0.28f; }
         else if (id.find("beat_perfect") != std::string::npos) { tp = SfxType::BeatPerfect;  dur = 0.34f; }
         else if (id.find("shield_break") != std::string::npos) { tp = SfxType::ShieldBreak;  dur = 0.36f; }
-        else if (id.find("crystal") != std::string::npos)      { tp = SfxType::CrystalChime; dur = 0.22f; }
+        else if (id.find("crystal") != std::string::npos)      { tp = SfxType::CrystalChime; dur = 0.28f; }
+        else if (id.find("boing") != std::string::npos)        { tp = SfxType::Boing;        dur = 0.32f; }
         else if (id.find("parry") != std::string::npos)        { tp = SfxType::Parry;        dur = 0.42f; }
         else if (id.find("ground_slam") != std::string::npos)  { tp = SfxType::GroundSlam;   dur = 0.44f; }
         else if (id.find("hit_heavy") != std::string::npos)    { tp = SfxType::HeavyHit;     dur = 0.30f; }
@@ -340,10 +342,22 @@ private:
                         break;
                     }
                     case SfxType::CrystalChime: {
-                        // Fast glassy arpeggio sparkle for Pulse Crystal pickup ribbons!
-                        float f = (u < 0.35f ? 783.99f : 1174.66f) * v.pitch;
+                        // Sparkling C5 Music-Box / Marimba Bell (plays Do-Re-Mi-Fa-So-La-Ti-Do via v.pitch!)
+                        float f = 523.25f * v.pitch;
                         v.phase += f * dt;
-                        s = (std::sin(v.phase * 6.283185f) * 0.72f + std::sin(v.phase * 12.56637f) * 0.25f) * std::exp(-u * 6.0f);
+                        float env = std::exp(-u * 5.2f);
+                        float bell = std::sin(v.phase * 6.283185f) * 0.68f
+                                   + std::sin(v.phase * 12.56637f) * 0.24f * std::exp(-u * 9.0f)
+                                   + std::sin(v.phase * 18.84955f) * 0.14f * std::exp(-u * 14.0f);
+                        s = bell * env;
+                        break;
+                    }
+                    case SfxType::Boing: {
+                        // Playful rubbery Mario-style cartoon spring boing for gentle Kids Mode bumps!
+                        float wobble = 1.0f + 0.18f * std::sin(v.t * 42.0f) * (1.0f - u);
+                        float f = (210.0f + 380.0f * (1.0f - std::exp(-u * 5.5f))) * wobble * v.pitch;
+                        v.phase += f * dt;
+                        s = (std::sin(v.phase * 6.283185f) * 0.80f + std::sin(v.phase * 12.56637f) * 0.18f) * std::exp(-u * 3.4f);
                         break;
                     }
                     case SfxType::Slash: {
