@@ -72,7 +72,7 @@ export function onInit(): void {
   stageScore = 0;
   comboRank = 1;
   lastBeatIndex = -1;
-  hud.setBanner("NEON PULSE DASH // LV.01 NEON AWAKENING · 110 BPM", 2.8);
+  hud.showBanner("NEON PULSE DASH // LV.01 NEON AWAKENING · 110 BPM", 2.8);
   hud.setCombo(1);
 }
 
