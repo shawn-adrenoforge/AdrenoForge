@@ -23,8 +23,8 @@ console.log("=== AdrenoForge End-to-End Verification Suite ===\n");
   console.log("[PASS] ts2luau sandbox & strict-type rejection");
 }
 
-// 2. Validate, compile, pack, and execute ALL 3 Flagship HD-2D Demos on C++20 Runtime
-const demoNames = ["neon-rain-harbor", "ember-crypt-rogue", "lantern-mist-shrine"];
+// 2. Validate, compile, pack, and execute ALL 4 Flagship Cartridges on C++20 Runtime
+const demoNames = ["neon-pulse-dash", "neon-rain-harbor", "ember-crypt-rogue", "lantern-mist-shrine"];
 const packedPaths = [];
 
 for (const name of demoNames) {
@@ -99,6 +99,29 @@ for (const name of demoNames) {
     `[PASS] Skills Ecosystem v2.0 (${sk.count} skills: ${sk.byLayer.router.length} router, ` +
     `${sk.byLayer.engine.length} engine, ${sk.byLayer.discipline.length} disciplines, ` +
     `${sk.byLayer.genre.length} genres, ${sk.byLayer.workflow.length} workflows)`
+  );
+}
+
+// 5. Jolt Physics v5.2.0 Scientific Verification (120Hz Fixed-Step, Bounce, Damping, CCD, Constraints) + 18-Level Engine
+{
+  const physRaw = execFileSync(RUNTIME_BIN, ["--test-physics"], { encoding: "utf8" });
+  const phys = JSON.parse(physRaw);
+  assert.equal(phys.all_passed, true, `Jolt scientific physics test failed: ${physRaw}`);
+  assert.equal(phys.jolt_120hz_fixed_step, true);
+  assert.equal(phys.bounce_energy_ok, true);
+  assert.equal(phys.damping_decay_ok, true);
+  assert.equal(phys.ccd_anti_tunnel_ok, true);
+  assert.equal(phys.slider_limit_ok, true);
+  assert.equal(phys.hinge_limit_ok, true);
+  assert.equal(phys.sixdof_rail_ok, true);
+  assert.equal(phys.swing_twist_ragdoll_ok, true);
+  assert.equal(phys.npd_18_levels_verified, 18);
+  assert.equal(phys.npd_variable_jump_ok, true);
+  console.log(
+    `[PASS] Jolt 120Hz Scientific Physics | bounce=${phys.rebound_height_m}m/4m | ` +
+    `CCD x=${phys.ccd_final_x}m<5m | slider=${phys.slider_max_y_offset}m | hinge=${phys.hinge_max_deg}deg | ` +
+    `6DOF z=${phys.sixdof_max_z_drift}m | ragdoll=${phys.ragdoll_max_limb_dist}m | ` +
+    `NPD 18 stages (short=${phys.npd_short_hop_peak_m}m vs long=${phys.npd_long_jump_peak_m}m, ${phys.npd_3d_verts} verts)`
   );
 }
 

@@ -3,6 +3,8 @@
 #include "adrenoforge/cartridge.hpp"
 #include "adrenoforge/juice_api.hpp"
 #include "adrenoforge/live_link.hpp"
+#include "adrenoforge/neon_pulse_dash.hpp"
+#include "adrenoforge/physics_3d.hpp"
 
 #include <cstdlib>
 #include <iomanip>
@@ -22,6 +24,7 @@ int main(int argc, char** argv) {
     bool hw_vulkan = false;
     bool run_ab_bench = false;
     bool msaa4 = false;
+    bool test_physics = false;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -49,11 +52,79 @@ int main(int argc, char** argv) {
         } else if (arg == "--benchmark") {
             hw_vulkan = true;
             run_ab_bench = true;
+        } else if (arg == "--test-physics") {
+            test_physics = true;
         }
     }
 
+    if (test_physics) {
+        auto rep = adrenoforge::Physics3DWorld::run_scientific_self_test();
+        // Verify all 18 full ~3-minute Neon Pulse Dash stages + Short-Hop vs Long-Hold Jump + 3D Mesh Gen
+        adrenoforge::NeonPulseDashEngine npd;
+        adrenoforge::Physics3DWorld phys;
+        int stages_ok = 0;
+        for (int s = 0; s < 18; ++s) {
+            npd.load_level(s, &phys);
+            if (npd.current_meta().duration_sec >= 170.0f && npd.objects.size() >= 20) {
+                stages_ok++;
+            }
+        }
+        // Short-Hop peak vs Long-Hold Ion High Jump peak verification
+        npd.load_level(0, &phys);
+        float short_peak = 0.0f;
+        for (int f = 0; f < 60; ++f) {
+            adrenoforge::NpdInput in{};
+            in.jump_pressed = (f == 1);
+            in.jump_down = (f >= 1 && f <= 4);
+            in.jump_released = (f == 5);
+            npd.update(1.0f / 60.0f, in, &phys);
+            if (npd.py > short_peak) short_peak = npd.py;
+        }
+        npd.load_level(0, &phys);
+        float long_peak = 0.0f;
+        for (int f = 0; f < 60; ++f) {
+            adrenoforge::NpdInput in{};
+            in.jump_pressed = (f == 1);
+            in.jump_down = (f >= 1 && f <= 20);
+            in.jump_released = (f == 21);
+            npd.update(1.0f / 60.0f, in, &phys);
+            if (npd.py > long_peak) long_peak = npd.py;
+        }
+        std::vector<adrenoforge::Vertex3D> ov, fv;
+        std::vector<uint32_t> oi, fi;
+        adrenoforge::Vec3f eye{}, tgt{};
+        npd.build_3d_scene(ov, oi, fv, fi, phys, eye, tgt);
+        bool var_jump_ok = (long_peak > short_peak + 0.65f);
+        bool all_ok = rep.all_passed && (stages_ok == 18) && var_jump_ok && (ov.size() > 500);
+
+        std::cout << std::fixed << std::setprecision(3)
+                  << "{\n"
+                  << "  \"all_passed\": " << (all_ok ? "true" : "false") << ",\n"
+                  << "  \"jolt_120hz_fixed_step\": " << (rep.fixed_step_120hz_ok ? "true" : "false") << ",\n"
+                  << "  \"bounce_energy_ok\": " << (rep.bounce_energy_ok ? "true" : "false") << ",\n"
+                  << "  \"rebound_height_m\": " << rep.rebound_height_m << ",\n"
+                  << "  \"damping_decay_ok\": " << (rep.damping_decay_ok ? "true" : "false") << ",\n"
+                  << "  \"ccd_anti_tunnel_ok\": " << (rep.ccd_anti_tunnel_ok ? "true" : "false") << ",\n"
+                  << "  \"ccd_final_x\": " << rep.ccd_final_x << ",\n"
+                  << "  \"slider_limit_ok\": " << (rep.slider_limit_ok ? "true" : "false") << ",\n"
+                  << "  \"slider_max_y_offset\": " << rep.slider_max_y_offset << ",\n"
+                  << "  \"hinge_limit_ok\": " << (rep.hinge_limit_ok ? "true" : "false") << ",\n"
+                  << "  \"hinge_max_deg\": " << rep.hinge_max_deg << ",\n"
+                  << "  \"sixdof_rail_ok\": " << (rep.sixdof_rail_ok ? "true" : "false") << ",\n"
+                  << "  \"sixdof_max_z_drift\": " << rep.sixdof_max_z_drift << ",\n"
+                  << "  \"swing_twist_ragdoll_ok\": " << (rep.swing_twist_ragdoll_ok ? "true" : "false") << ",\n"
+                  << "  \"ragdoll_max_limb_dist\": " << rep.ragdoll_max_limb_dist << ",\n"
+                  << "  \"npd_18_levels_verified\": " << stages_ok << ",\n"
+                  << "  \"npd_short_hop_peak_m\": " << short_peak << ",\n"
+                  << "  \"npd_long_jump_peak_m\": " << long_peak << ",\n"
+                  << "  \"npd_variable_jump_ok\": " << (var_jump_ok ? "true" : "false") << ",\n"
+                  << "  \"npd_3d_verts\": " << ov.size() << "\n"
+                  << "}\n";
+        return all_ok ? 0 : 6;
+    }
+
     if (cartridge_paths.empty()) {
-        std::cerr << "Usage: adrenoforge_runtime --cartridge <file.agpak> [--cartridge ...] [--frames N] [--hw-vulkan] [--msaa4] [--benchmark] [--live-server PORT] [--dump-ppm out.ppm]\n";
+        std::cerr << "Usage: adrenoforge_runtime --cartridge <file.agpak> [--cartridge ...] [--frames N] [--hw-vulkan] [--msaa4] [--benchmark] [--live-server PORT] [--dump-ppm out.ppm] [--test-physics]\n";
         return 2;
     }
 

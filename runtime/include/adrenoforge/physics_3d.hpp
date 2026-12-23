@@ -33,6 +33,33 @@ inline Vec3f quat_rotate(Quatf q, Vec3f v) {
     };
 }
 
+// Second-Order Spring-Damper (a = w^2 * (target - x) - 2 * zeta * w * v)
+// zeta = 1.0 -> critically damped (fastest settle without overshoot); zeta < 1.0 -> snappy mechanical rebound
+struct SpringDamper1D {
+    float value = 0.0f;
+    float velocity = 0.0f;
+
+    void reset(float v = 0.0f) {
+        value = v;
+        velocity = 0.0f;
+    }
+
+    float update(float target, float dt, float freq_hz = 6.0f, float damping_ratio = 0.85f) {
+        if (dt <= 0.0f) return value;
+        const float omega = 2.0f * 3.14159265f * std::max(0.5f, freq_hz);
+        const float zeta = std::max(0.05f, damping_ratio);
+        // Semi-implicit Euler sub-stepped to stay unconditionally stable even at high frequencies
+        const int sub = dt > 0.01f ? 2 : 1;
+        const float h = dt / static_cast<float>(sub);
+        for (int i = 0; i < sub; ++i) {
+            float acc = (omega * omega) * (target - value) - (2.0f * zeta * omega) * velocity;
+            velocity += acc * h;
+            value += velocity * h;
+        }
+        return value;
+    }
+};
+
 struct WaterRipple {
     float x = 0.0f;
     float z = 0.0f;
@@ -72,6 +99,25 @@ struct RagdollPart {
     float er = 0.0f, eg = 0.0f, eb = 0.0f;
     float ttl = 4.5f;
     bool was_air = true;
+};
+
+struct PhysicsSelfTestReport {
+    bool all_passed = false;
+    bool fixed_step_120hz_ok = false;
+    bool bounce_energy_ok = false;
+    bool damping_decay_ok = false;
+    bool ccd_anti_tunnel_ok = false;
+    bool slider_limit_ok = false;
+    bool hinge_limit_ok = false;
+    bool sixdof_rail_ok = false;
+    bool swing_twist_ragdoll_ok = false;
+    float drop_height_m = 4.0f;
+    float rebound_height_m = 0.0f;
+    float ccd_final_x = 0.0f;
+    float slider_max_y_offset = 0.0f;
+    float hinge_max_deg = 0.0f;
+    float sixdof_max_z_drift = 0.0f;
+    float ragdoll_max_limb_dist = 0.0f;
 };
 
 struct ClothChain {
@@ -128,7 +174,11 @@ struct ClothChain {
 struct JoltWorldImpl;
 
 struct Physics3DWorld {
-    // Hero physical kinematics (backed by Jolt NarrowPhase raycast ground support + rigid-body pushing!)
+    // 120Hz Deterministic Fixed-Timestep Simulation Constants
+    static constexpr float kFixedDt = 1.0f / 120.0f;
+    static constexpr int   kMaxSubStepsPerFrame = 4;
+
+    // Hero physical kinematics (backed by Jolt NarrowPhase raycast/CCD + rigid-body pushing!)
     float hero_vx = 0.0f;
     float hero_vy = 0.0f;
     bool hero_grounded = true;
@@ -137,6 +187,10 @@ struct Physics3DWorld {
     float hero_step_accum = 0.0f;
     float hero_run_phase = 0.0f;
     float hero_air_cleave = 0.0f;
+
+    // Fixed-step accumulator & spring dampers
+    float fixed_accum_ = 0.0f;
+    SpringDamper1D squash_spring;
 
     ClothChain hero_scarf;
     ClothChain boss_cape;
@@ -149,6 +203,10 @@ struct Physics3DWorld {
 
     // Live Jolt Physics v5.2.0 telemetry
     uint32_t jolt_active_bodies = 0;
+    uint32_t jolt_constraint_count = 0;
+    uint32_t jolt_ccd_bodies = 0;
+    uint64_t jolt_fixed_steps_total = 0;
+    int jolt_substeps_last_frame = 0;
     float jolt_step_us = 0.0f;
     std::shared_ptr<JoltWorldImpl> jolt;
 
@@ -171,6 +229,17 @@ struct Physics3DWorld {
     // Real Jolt NarrowPhaseQuery::CastRay downward to detect pier floor OR stacked crates/barrels!
     float raycast_ground(float x, float y_from, float z) const;
 
+    // Real Jolt NarrowPhaseQuery::CastShape (Swept Sphere CCD) preventing tunneling at 120Hz high speeds!
+    bool sweep_sphere_ccd(Vec3f start, Vec3f delta, float radius, float& out_fraction, Vec3f& out_normal) const;
+
+    // Real Jolt Mechanical Constraints & Hard Limits (Slider / Hinge / SixDOF)
+    uint32_t create_hydraulic_piston(float x, float y, float z, float min_slide, float max_slide, float spring_hz = 4.5f, float damping = 0.72f);
+    uint32_t create_hinged_wing(float x, float y, float z, float min_deg, float max_deg);
+    uint32_t create_planar_rail_body(float x, float y, float half_extent, float mass = 5.0f);
+    void impulse_body(uint32_t body_id, Vec3f linear_impulse, Vec3f angular_impulse = {0.0f, 0.0f, 0.0f});
+    Vec3f get_body_position(uint32_t body_id) const;
+    Quatf get_body_rotation(uint32_t body_id) const;
+
     // Real Jolt body interaction when KAI-09 or flying enemies crash into crates & rolling barrels
     void push_props_near(float x, float y, float z, float vx, float radius);
 
@@ -182,6 +251,9 @@ struct Physics3DWorld {
     void spawn_ragdoll_ko(float x, float y, float z, float vx, float vy, int etype);
     int apply_combat_impulse(float cx, float cy, float radius, float push_dir, float dmg, float& out_explosion_x);
     void step(float dt);
+
+    // Deterministic Scientific Physics Verification Suite (Restitution, Damping, CCD, Slider/Hinge/SixDOF/SwingTwist)
+    static PhysicsSelfTestReport run_scientific_self_test();
 };
 
 } // namespace adrenoforge

@@ -1,0 +1,147 @@
+{
+  "cartridgeId": "neon-pulse-dash",
+  "title": "Neon Pulse Dash",
+  "version": "1.1.0",
+  "totalLevels": 18,
+  "stageStructure": {
+    "actsPerLevel": 5,
+    "autoRelayCheckpointsPct": [42, 80],
+    "hardcoreMode": "1CC_IRON_PULSE"
+  },
+  "chapters": [
+    { "id": 1, "name": "Maglev Rain Skyway", "nameZh": "雨夜磁浮高架", "biome": "skyway", "levels": [1, 2, 3] },
+    { "id": 2, "name": "Skyline Gyro Port", "nameZh": "空中陀螺港", "biome": "gyro_port", "levels": [4, 5, 6] },
+    { "id": 3, "name": "Valkyrie Stargate Tunnel", "nameZh": "瓦尔基里星门隧道", "biome": "valkyrie_tunnel", "levels": [7, 8, 9] },
+    { "id": 4, "name": "Magenta Anti-Grav Reactor", "nameZh": "洋红反重力反应堆", "biome": "antigrav_reactor", "levels": [10, 11, 12] },
+    { "id": 5, "name": "Overdrive Cyber Abyss", "nameZh": "赛博超载深渊", "biome": "cyber_abyss", "levels": [13, 14, 15] },
+    { "id": 6, "name": "Apex Overdrive Sanctum", "nameZh": "终局大师殿堂", "biome": "overdrive_sanctum", "levels": [16, 17, 18] }
+  ],
+  "levels": [
+    {
+      "id": 1, "chapter": 1, "code": "01", "name": "Neon Awakening", "nameZh": "霓虹初醒",
+      "stars": 1, "bpm": 110, "durationSec": 170, "totalBeats": 312, "speedScale": 0.96, "biome": "skyway", "defaultCamera": "side",
+      "newMechanic": "short_vs_long_jump",
+      "mechanics": ["short_jump", "long_jump", "spike", "block", "shard"],
+      "shards": 3, "unlockRule": "unlocked"
+    },
+    {
+      "id": 2, "chapter": 1, "code": "02", "name": "Maglev Leap", "nameZh": "磁浮飞跃",
+      "stars": 1, "bpm": 118, "durationSec": 175, "totalBeats": 344, "speedScale": 1.00, "biome": "skyway", "defaultCamera": "side",
+      "newMechanic": "hydraulic_catapult_dual_route",
+      "mechanics": ["short_jump", "long_jump", "spike", "block", "pad", "shard"],
+      "shards": 3, "unlockRule": "unlocked"
+    },
+    {
+      "id": 3, "chapter": 1, "code": "03", "name": "Shield Breaker", "nameZh": "破盾先锋",
+      "stars": 2, "bpm": 124, "durationSec": 180, "totalBeats": 372, "speedScale": 1.03, "biome": "skyway", "defaultCamera": "side",
+      "newMechanic": "phase_dash_shield_break",
+      "mechanics": ["short_jump", "long_jump", "spike", "block", "pad", "barrier", "phase_dash", "shard"],
+      "shards": 3, "unlockRule": "unlocked"
+    },
+    {
+      "id": 4, "chapter": 2, "code": "04", "name": "Golden Gyro", "nameZh": "黄金陀螺",
+      "stars": 2, "bpm": 126, "durationSec": 180, "totalBeats": 378, "speedScale": 1.06, "biome": "gyro_port", "defaultCamera": "side",
+      "newMechanic": "dual_gimbal_gyro_orb",
+      "mechanics": ["short_jump", "long_jump", "spike", "block", "pad", "orb", "barrier", "phase_dash", "shard"],
+      "shards": 3, "unlockRule": "clear_prev"
+    },
+    {
+      "id": 5, "chapter": 2, "code": "05", "name": "Skyfall Slam", "nameZh": "苍穹重压",
+      "stars": 3, "bpm": 130, "durationSec": 184, "totalBeats": 399, "speedScale": 1.08, "biome": "gyro_port", "defaultCamera": "side",
+      "newMechanic": "air_maglev_slam_super_pad",
+      "mechanics": ["short_jump", "long_jump", "slam", "spike", "block", "pad", "super_pad", "orb", "barrier", "phase_dash", "shard"],
+      "shards": 3, "unlockRule": "clear_prev"
+    },
+    {
+      "id": 6, "chapter": 2, "code": "06", "name": "Harbor Overclock", "nameZh": "雨港狂飙",
+      "stars": 3, "bpm": 134, "durationSec": 188, "totalBeats": 420, "speedScale": 1.11, "biome": "gyro_port", "defaultCamera": "side",
+      "newMechanic": "ground_action_mastery_exam",
+      "mechanics": ["short_jump", "long_jump", "slam", "spike", "block", "pad", "super_pad", "orb", "barrier", "phase_dash", "shard"],
+      "shards": 3, "unlockRule": "clear_prev"
+    },
+    {
+      "id": 7, "chapter": 3, "code": "07", "name": "Stargate Launch", "nameZh": "星门启航",
+      "stars": 3, "bpm": 132, "durationSec": 185, "totalBeats": 407, "speedScale": 1.12, "biome": "valkyrie_tunnel", "defaultCamera": "side",
+      "newMechanic": "valkyrie_ship_portal",
+      "mechanics": ["short_jump", "long_jump", "spike", "pad", "orb", "portal_ship", "portal_cube", "saw_static", "shard"],
+      "shards": 3, "unlockRule": "clear_prev"
+    },
+    {
+      "id": 8, "chapter": 3, "code": "08", "name": "Sawblade Symphony", "nameZh": "锯齿交响",
+      "stars": 4, "bpm": 138, "durationSec": 190, "totalBeats": 437, "speedScale": 1.15, "biome": "valkyrie_tunnel", "defaultCamera": "side",
+      "newMechanic": "moving_rhythmic_saw_ship_dash",
+      "mechanics": ["short_jump", "long_jump", "phase_dash", "portal_ship", "portal_cube", "saw_moving", "barrier", "shard"],
+      "shards": 3, "unlockRule": "clear_prev"
+    },
+    {
+      "id": 9, "chapter": 3, "code": "09", "name": "Dual-Form Blitz", "nameZh": "机甲双态",
+      "stars": 4, "bpm": 142, "durationSec": 195, "totalBeats": 462, "speedScale": 1.18, "biome": "valkyrie_tunnel", "defaultCamera": "side",
+      "newMechanic": "rapid_8beat_form_switching",
+      "mechanics": ["short_jump", "long_jump", "slam", "phase_dash", "portal_ship", "portal_cube", "saw_moving", "barrier", "orb", "shard"],
+      "shards": 3, "unlockRule": "clear_prev"
+    },
+    {
+      "id": 10, "chapter": 4, "code": "10", "name": "Inverted Horizon", "nameZh": "穹顶倒悬",
+      "stars": 4, "bpm": 144, "durationSec": 190, "totalBeats": 456, "speedScale": 1.20, "biome": "antigrav_reactor", "defaultCamera": "side",
+      "newMechanic": "antigrav_ceiling_portal",
+      "mechanics": ["short_jump", "long_jump", "spike", "spike_top", "portal_grav", "portal_grav_norm", "orb", "shard"],
+      "shards": 3, "unlockRule": "clear_prev"
+    },
+    {
+      "id": 11, "chapter": 4, "code": "11", "name": "Mirror Corridor", "nameZh": "双面回廊",
+      "stars": 5, "bpm": 148, "durationSec": 195, "totalBeats": 481, "speedScale": 1.23, "biome": "antigrav_reactor", "defaultCamera": "side",
+      "newMechanic": "rapid_gravity_flip_inverted_slam",
+      "mechanics": ["short_jump", "long_jump", "slam", "phase_dash", "spike", "spike_top", "portal_grav", "portal_grav_norm", "super_pad", "barrier", "shard"],
+      "shards": 3, "unlockRule": "clear_prev"
+    },
+    {
+      "id": 12, "chapter": 4, "code": "12", "name": "Reactor Meltdown", "nameZh": "反应堆熔毁",
+      "stars": 5, "bpm": 152, "durationSec": 200, "totalBeats": 507, "speedScale": 1.26, "biome": "antigrav_reactor", "defaultCamera": "chase",
+      "newMechanic": "rhythmic_laser_gate_chase_cam",
+      "mechanics": ["short_jump", "long_jump", "slam", "phase_dash", "laser_gate", "portal_grav", "portal_grav_norm", "portal_ship", "saw_moving", "barrier", "shard"],
+      "shards": 3, "unlockRule": "clear_prev"
+    },
+    {
+      "id": 13, "chapter": 5, "code": "13", "name": "Chain Shatter", "nameZh": "连环碎盾",
+      "stars": 5, "bpm": 155, "durationSec": 195, "totalBeats": 504, "speedScale": 1.28, "biome": "cyber_abyss", "defaultCamera": "side",
+      "newMechanic": "midair_infinite_dash_reset_chain",
+      "mechanics": ["short_jump", "long_jump", "slam", "phase_dash", "barrier", "orb", "pad", "spike", "shard"],
+      "shards": 3, "unlockRule": "clear_prev"
+    },
+    {
+      "id": 14, "chapter": 5, "code": "14", "name": "Phantom Split", "nameZh": "幻影双轨",
+      "stars": 5, "bpm": 160, "durationSec": 200, "totalBeats": 533, "speedScale": 1.31, "biome": "cyber_abyss", "defaultCamera": "side",
+      "newMechanic": "inverted_valkyrie_ship_micro_hops",
+      "mechanics": ["short_jump", "long_jump", "phase_dash", "portal_ship", "portal_cube", "portal_grav", "portal_grav_norm", "saw_moving", "barrier", "spike", "spike_top", "shard"],
+      "shards": 3, "unlockRule": "clear_prev"
+    },
+    {
+      "id": 15, "chapter": 5, "code": "15", "name": "EMP Tempest", "nameZh": "电磁风暴",
+      "stars": 5, "bpm": 166, "durationSec": 205, "totalBeats": 567, "speedScale": 1.34, "biome": "cyber_abyss", "defaultCamera": "dynamic",
+      "newMechanic": "dynamic_cinema_camera_emp_gates",
+      "mechanics": ["short_jump", "long_jump", "slam", "phase_dash", "laser_gate", "portal_ship", "portal_cube", "portal_grav", "saw_moving", "barrier", "orb", "shard"],
+      "shards": 3, "unlockRule": "clear_prev"
+    },
+    {
+      "id": 16, "chapter": 6, "code": "16", "name": "Sub-Zero Overclock", "nameZh": "零度超频",
+      "stars": 6, "bpm": 168, "durationSec": 205, "totalBeats": 574, "speedScale": 1.36, "biome": "overdrive_sanctum", "defaultCamera": "dynamic",
+      "newMechanic": "four_biome_seamless_gauntlet",
+      "mechanics": ["short_jump", "long_jump", "slam", "phase_dash", "laser_gate", "portal_ship", "portal_cube", "portal_grav", "portal_grav_norm", "saw_moving", "barrier", "pad", "super_pad", "orb", "shard"],
+      "shards": 3, "unlockRule": "clear_prev"
+    },
+    {
+      "id": 17, "chapter": 6, "code": "17", "name": "Neon Rhapsody (BOSS)", "nameZh": "霓虹狂想曲 (BOSS)",
+      "stars": 6, "bpm": 172, "durationSec": 215, "totalBeats": 616, "speedScale": 1.38, "biome": "overdrive_sanctum", "defaultCamera": "chase",
+      "newMechanic": "3d_mecha_boss_chase_counter_nodes",
+      "mechanics": ["short_jump", "long_jump", "slam", "phase_dash", "boss_node", "laser_gate", "portal_ship", "portal_cube", "barrier", "orb", "shard"],
+      "shards": 3, "unlockRule": "clear_prev"
+    },
+    {
+      "id": 18, "chapter": 6, "code": "18", "name": "PULSE OMEGA", "nameZh": "脉动终焉",
+      "stars": 6, "bpm": 176, "durationSec": 225, "totalBeats": 660, "speedScale": 1.42, "biome": "overdrive_sanctum", "defaultCamera": "dynamic",
+      "newMechanic": "all_four_forms_apex_mastery",
+      "mechanics": ["short_jump", "long_jump", "slam", "phase_dash", "laser_gate", "portal_ship", "portal_cube", "portal_grav", "portal_grav_norm", "saw_moving", "barrier", "pad", "super_pad", "orb", "boss_node", "shard"],
+      "shards": 3, "unlockRule": "clear_17_or_30_shards"
+    }
+  ]
+}

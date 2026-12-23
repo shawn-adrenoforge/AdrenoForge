@@ -27,6 +27,7 @@
 #include "adrenoforge/ktx2_astc.hpp"
 #include "adrenoforge/luau_vm.hpp"
 #include "adrenoforge/mesh_3d.hpp"
+#include "adrenoforge/neon_pulse_dash.hpp"
 
 #include <algorithm>
 #include <array>
@@ -890,7 +891,8 @@ struct ZeroCopyConsoleEngine {
         audio.set_bgm_intensity(0);
 
         std::vector<LoadedCartridge> carts;
-        const char* names[3] = {
+        const char* names[4] = {
+            "cartridges/neon-pulse-dash.agpak",
             "cartridges/neon-rain-harbor.agpak",
             "cartridges/ember-crypt-rogue.agpak",
             "cartridges/lantern-mist-shrine.agpak"
@@ -1323,12 +1325,20 @@ struct ZeroCopyConsoleEngine {
         size_t active_idx = 0; uint32_t theme_id = theme_id_from_cart(carts[0]);
         LiveGameWorld world; LuauScriptEngine luau; std::string luau_err;
         SceneAnimBank anim_bank;
+        NeonPulseDashEngine npd;
+        bool prev_npd_jump_down = false;
         auto boot_cartridge = [&](size_t idx, bool start_in_title) {
             theme_id = theme_id_from_cart(carts[idx]);
             world.reset_for_theme(theme_id);
             anim_bank.clear();
             world.hud_mode = (theme_id == 0 && start_in_title) ? "TITLE" : "PLAYING";
             if (!luau.load_and_init(carts[idx].luau_code, &world, luau_err)) LOGE("Luau init error: %s", luau_err.c_str());
+            if (carts[idx].meta.id == "neon-pulse-dash") {
+                npd.load_level(npd.level_index, &world.physics);
+                audio.set_rhythm_bpm(npd.bpm);
+            } else {
+                audio.set_rhythm_bpm(0.0f);
+            }
             if (theme_id == 0 && start_in_title) world.hud_mode = "TITLE";
         };
         boot_cartridge(0, true);
@@ -1477,7 +1487,32 @@ struct ZeroCopyConsoleEngine {
             }
 
             bool is_paused = paused.load(std::memory_order_relaxed);
+            const auto& cart = carts[active_idx];
+            const bool is_npd = (cart.meta.id == "neon-pulse-dash");
+
             if (!is_paused && world.hud_mode == "PLAYING") {
+                if (is_npd) {
+                    NpdInput nin{};
+                    nin.jump_down = world.gamepad.is_down(Button::A) || world.gamepad.is_down(Button::R1);
+                    nin.jump_pressed = world.gamepad.was_pressed(Button::A) || world.gamepad.was_pressed(Button::R1);
+                    nin.jump_released = (!nin.jump_down && prev_npd_jump_down);
+                    prev_npd_jump_down = nin.jump_down;
+                    nin.dash_pressed = world.gamepad.was_pressed(Button::R2) || world.gamepad.was_pressed(Button::Y);
+                    nin.slam_pressed = world.gamepad.was_pressed(Button::B);
+                    nin.cam_toggle_pressed = world.gamepad.was_pressed(Button::L1);
+                    nin.practice_pressed = world.gamepad.was_pressed(Button::X);
+                    nin.prev_level_pressed = world.gamepad.was_pressed(Button::DpadLeft);
+                    nin.next_level_pressed = world.gamepad.was_pressed(Button::DpadRight);
+                    npd.update(dt, nin, &world.physics);
+                    world.physics.step(dt);
+                    audio.set_rhythm_bpm(npd.bpm);
+                    world.bgm_intensity = (npd.current_act() >= 4) ? 2 : 1;
+                    world.hud_combo = npd.combo;
+                    world.hud_banner = npd.banner;
+                    world.hud_banner_timer = npd.banner_timer;
+                    for (const auto& s : npd.sfx_queue) audio.trigger_sfx(s.id, s.vol, s.pitch, 0.0f);
+                    npd.sfx_queue.clear();
+                }
                 if (!luau.tick_update(dt, luau_err)) LOGE("Luau tick error: %s", luau_err.c_str());
             } else {
                 world.tick_transients(dt * 0.4f);
@@ -1488,33 +1523,40 @@ struct ZeroCopyConsoleEngine {
             world.pending_sfx.clear();
             if (world.haptics_trigger_count != prev_haptics) { prev_haptics = world.haptics_trigger_count; pending_haptics_ms.store(world.last_haptics_ms); }
 
-            // Build True 3D World + Skinned GLB Characters + 12-Clip ozz BlendingJob + Jolt Physics Rigid Bodies + Ripples
-            const auto& cart = carts[active_idx];
+            // Build True 3D World (18-Level Neon Pulse Dash 3D Cyber-Mecha OR Flagship HD-3D Action World!)
             const uint32_t active_parts = std::min(std::max(cart.meta.gpu_particles, 4096u), max_particles);
             const float anim_dt = (is_paused || world.hitstop_active) ? 0.0f : dt;
-            build_full_3d_pbr_scene(theme_id, world, glbs, anim_bank, elapsed, anim_dt, op_v, op_i, fx_v, fx_i, ubo, rip_ubo, cart.meta.dynamic_lights, tilesX, tilesY);
+            Vec3f eye{}, tgt{};
+            if (is_npd) {
+                build_full_3d_pbr_scene(theme_id, world, glbs, anim_bank, elapsed, 0.0f, op_v, op_i, fx_v, fx_i, ubo, rip_ubo, cart.meta.dynamic_lights, tilesX, tilesY);
+                npd.build_3d_scene(op_v, op_i, fx_v, fx_i, world.physics, eye, tgt);
+                smooth_cam_x = npd.px;
+                smooth_cam_y = npd.py;
+                ubo.viewProj = Mat4::mul(proj_3d, Mat4::look_at(eye, tgt, {0, 1, 0}));
+            } else {
+                build_full_3d_pbr_scene(theme_id, world, glbs, anim_bank, elapsed, anim_dt, op_v, op_i, fx_v, fx_i, ubo, rip_ubo, cart.meta.dynamic_lights, tilesX, tilesY);
+                // Spring-damped 3D side-perspective camera with velocity lead + vertical jump follow + KOF impact zoom-punch & directional kick!
+                float tgt_x = 0.0f, tgt_y = 0.0f;
+                auto pit = world.entities.find("player");
+                if (pit != world.entities.end()) {
+                    tgt_x = pit->second.x * 0.62f + world.physics.hero_vx * 0.14f;
+                    tgt_y = pit->second.y * 0.35f;
+                }
+                smooth_cam_x += (tgt_x - smooth_cam_x) * std::min(1.0f, dt * 6.5f);
+                smooth_cam_y += (tgt_y - smooth_cam_y) * std::min(1.0f, dt * 6.5f);
+                float parry_zoom = world.parry_ring_timer > 0.0f ? (world.parry_ring_timer * 2.6f) : 0.0f;
+                float zoom_punch = parry_zoom + world.camera_zoom_punch;
 
-            // Spring-damped 3D side-perspective camera with velocity lead + vertical jump follow + KOF impact zoom-punch & directional kick!
-            float tgt_x = 0.0f, tgt_y = 0.0f;
-            auto pit = world.entities.find("player");
-            if (pit != world.entities.end()) {
-                tgt_x = pit->second.x * 0.62f + world.physics.hero_vx * 0.14f;
-                tgt_y = pit->second.y * 0.35f;
+                eye = {smooth_cam_x + world.juice.camera().shake_offset.x + world.camera_kick_x,
+                       3.55f + smooth_cam_y + world.juice.camera().shake_offset.y + world.camera_kick_y,
+                       11.6f - zoom_punch};
+                tgt = {smooth_cam_x + world.camera_kick_x * 0.45f,
+                       1.45f + smooth_cam_y * 0.65f + world.camera_kick_y * 0.35f,
+                       -1.2f};
+                ubo.viewProj = Mat4::mul(proj_3d, Mat4::look_at(eye, tgt, {0, 1, 0}));
             }
-            smooth_cam_x += (tgt_x - smooth_cam_x) * std::min(1.0f, dt * 6.5f);
-            smooth_cam_y += (tgt_y - smooth_cam_y) * std::min(1.0f, dt * 6.5f);
-            float parry_zoom = world.parry_ring_timer > 0.0f ? (world.parry_ring_timer * 2.6f) : 0.0f;
-            float zoom_punch = parry_zoom + world.camera_zoom_punch;
 
-            const Vec3f eye{smooth_cam_x + world.juice.camera().shake_offset.x + world.camera_kick_x,
-                            3.55f + smooth_cam_y + world.juice.camera().shake_offset.y + world.camera_kick_y,
-                            11.6f - zoom_punch};
-            const Vec3f tgt{smooth_cam_x + world.camera_kick_x * 0.45f,
-                            1.45f + smooth_cam_y * 0.65f + world.camera_kick_y * 0.35f,
-                            -1.2f};
-            ubo.viewProj = Mat4::mul(proj_3d, Mat4::look_at(eye, tgt, {0, 1, 0}));
-
-            // Dynamic Directional Shadow Map Light-Space Matrix centered on the combat arena!
+            // Dynamic Directional Shadow Map Light-Space Matrix centered on the active arena!
             Vec3f light_eye{smooth_cam_x + 11.5f, 18.0f, 12.0f};
             Vec3f light_tgt{smooth_cam_x, 0.0f, -1.0f};
             ubo.lightViewProj = Mat4::mul(Mat4::ortho_vk(-15.0f, 15.0f, -10.5f, 10.5f, 2.0f, 46.0f),
@@ -1637,7 +1679,15 @@ struct ZeroCopyConsoleEngine {
                     ImGui::TextColored(ImVec4(0.18f, 0.96f, 1.0f, 1.0f), "GPU: %s | %.1f FPS | %.2f ms (4x MSAA GMEM)",
                                        props.deviceName, smooth_fps, smooth_gpu_ms);
                     ImGui::Separator();
-                    ImGui::Text("1. Jolt Physics v5.2.0 : %.0f us | %u active bodies", world.physics.jolt_step_us, world.physics.jolt_active_bodies);
+                    if (is_npd) {
+                        ImGui::TextColored(ImVec4(1.0f, 0.84f, 0.15f, 1.0f),
+                                           "STAGE: %s | Act %d/5 | %.0f BPM | %.1f%% | Shards %d/3 | %s",
+                                           npd.current_meta().name, npd.current_act(), npd.bpm, npd.progress_pct(),
+                                           npd.shards_collected, npd.chase_camera ? "3D CHASE [L1]" : "3D SIDE [L1]");
+                    }
+                    ImGui::Text("1. Jolt 5.2 (120Hz CCD): %.0f us | %u bodies | %u constraints | %u CCD",
+                                world.physics.jolt_step_us, world.physics.jolt_active_bodies,
+                                world.physics.jolt_constraint_count, world.physics.jolt_ccd_bodies);
                     ImGui::Text("2. ozz-animation NEON  : %d+%d joints | %d+%d SIMD clips",
                                 glbs.hero_soldier.ozz_joint_count(), glbs.robot_mech.ozz_joint_count(),
                                 glbs.hero_soldier.ozz_anim_count(), glbs.robot_mech.ozz_anim_count());

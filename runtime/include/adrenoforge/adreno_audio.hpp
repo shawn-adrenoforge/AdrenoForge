@@ -85,6 +85,7 @@ public:
 
     void set_muted(bool m) { muted_.store(m, std::memory_order_relaxed); }
     void set_bgm_intensity(int lvl) { bgm_intensity_.store(std::clamp(lvl, 0, 2), std::memory_order_relaxed); }
+    void set_rhythm_bpm(float bpm) { custom_bpm_.store(bpm, std::memory_order_relaxed); }
     int active_voice_count() const { return active_voices_.load(std::memory_order_relaxed); }
     const char* backend_name() const { return started_ ? ma_get_backend_name(device_.pContext->backend) : "inactive"; }
 
@@ -134,7 +135,8 @@ private:
         }
         const float dt = 1.0f / sample_rate_;
         const int intensity = bgm_intensity_.load(std::memory_order_relaxed);
-        const float bpm = (intensity >= 2) ? 142.0f : 118.0f;
+        const float custom_bpm = custom_bpm_.load(std::memory_order_relaxed);
+        const float bpm = (custom_bpm > 60.0f) ? custom_bpm : ((intensity >= 2) ? 142.0f : 118.0f);
         const float step_sec = 60.0f / (bpm * 4.0f);
         static constexpr float bass_notes[16] = {
             73.42f, 73.42f, 110.0f, 73.42f, 87.31f, 87.31f, 110.0f, 98.00f,
@@ -305,6 +307,7 @@ private:
     float sample_rate_ = 48000.0f;
     std::atomic<bool> muted_{false};
     std::atomic<int> bgm_intensity_{1};
+    std::atomic<float> custom_bpm_{0.0f};
     std::atomic<int> active_voices_{0};
     std::mutex mtx_;
     std::array<Voice, 24> voices_{};

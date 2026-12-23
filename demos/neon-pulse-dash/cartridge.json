@@ -1,0 +1,24 @@
+{
+  "id": "neon-pulse-dash",
+  "title": "Neon Pulse Dash (霓虹脉动冲刺 · 18关3D版)",
+  "version": "1.0.0",
+  "theme": "cyberpunk_rain_neon",
+  "target_fps": 120,
+  "entry_scene": "scenes/maglev_skyway.scene.json",
+  "entry_script": "scripts/main.ts",
+  "controls": {
+    "A": "Short Hop / Long-Hold Ion High Jump",
+    "R1": "Short Hop / Long-Hold Ion High Jump",
+    "R2": "Phase Dash (Shield Break + Cooldown Reset)",
+    "B": "Air Maglev Ground Slam",
+    "L1": "Toggle 3D Side / 3D Chase Camera",
+    "X": "Practice Hover-Drone Checkpoint",
+    "DpadLeft": "Previous Stage (Lv.01-18)",
+    "DpadRight": "Next Stage (Lv.01-18)"
+  },
+  "sandbox": {
+    "max_memory_mb": 192,
+    "network_access": false,
+    "cloud_save": true
+  }
+}

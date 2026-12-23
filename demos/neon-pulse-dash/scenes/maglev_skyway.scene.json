@@ -1,0 +1,36 @@
+{
+  "name": "maglev_skyway_01",
+  "lighting_preset": "cyberpunk_rain_neon",
+  "ppu": 32,
+  "render_budget": {
+    "static_3d_meshes": 210,
+    "sprite_actors": 12,
+    "dynamic_lights": 64,
+    "gpu_particles": 16384,
+    "volumetric_fog": true,
+    "bokeh_dof": false,
+    "planar_water_reflection": true
+  },
+  "camera": {
+    "fov_deg": 46,
+    "pitch_deg": 14,
+    "distance": 10.4,
+    "dof_focus_dist": 10.4
+  },
+  "tiles": [
+    { "asset_id": "cyber_wet_maglev_highway", "pos": [0, 0, 0], "scale": [54, 1, 6] },
+    { "asset_id": "cyber_gantry_arch", "pos": [15, 3, 0], "scale": [1, 6, 6] },
+    { "asset_id": "cyber_equalizer_tower", "pos": [24, 4, -9], "scale": [2, 8, 2] }
+  ],
+  "actors": [
+    { "id": "player", "asset_id": "cyber_core_drone", "role": "player", "pos": [4, 0.55, 0] },
+    { "id": "guardian_boss", "asset_id": "neon_rhapsody_boss", "role": "boss", "pos": [20, 2.6, 0] },
+    { "id": "stargate_01", "asset_id": "armored_warp_stargate", "role": "prop", "pos": [42, 2.2, 0] }
+  ],
+  "lights": [
+    { "pos": [4.0, 1.4, 0.4], "color": [0.0, 0.96, 1.0], "radius": 8.0, "intensity": 4.2 },
+    { "pos": [18.0, 1.5, 0.2], "color": [1.0, 0.08, 0.28], "radius": 7.5, "intensity": 4.0 },
+    { "pos": [35.0, 1.8, 0.2], "color": [1.0, 0.78, 0.0], "radius": 7.0, "intensity": 3.8 },
+    { "pos": [42.0, 2.2, 0.0], "color": [1.0, 0.14, 0.56], "radius": 9.0, "intensity": 4.5 }
+  ]
+}
