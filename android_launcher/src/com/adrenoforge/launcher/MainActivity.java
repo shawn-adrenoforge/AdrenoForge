@@ -215,8 +215,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
         if (keyCode == KeyEvent.KEYCODE_BUTTON_X) { buttonsMask |= BTN_X; pushInput(); return true; }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_Y) { buttonsMask |= BTN_Y; pushInput(); return true; }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_L1) { buttonsMask |= BTN_L1; pushInput(); return true; }
-        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) { stickX = -1f; pushInput(); return true; }
-        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { stickX = 1f; pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_R2) { buttonsMask |= (1 << 7); pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) { stickX = -1f; buttonsMask |= (1 << 10); pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { stickX = 1f; buttonsMask |= (1 << 11); pushInput(); return true; }
         return super.onKeyDown(keyCode, event);
     }
 
@@ -227,8 +228,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
         if (keyCode == KeyEvent.KEYCODE_BUTTON_X) { buttonsMask &= ~BTN_X; pushInput(); return true; }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_Y) { buttonsMask &= ~BTN_Y; pushInput(); return true; }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_L1) { buttonsMask &= ~BTN_L1; pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_R2) { buttonsMask &= ~(1 << 7); pushInput(); return true; }
         if (keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) { buttonsMask &= ~BTN_SELECT; pushInput(); return true; }
-        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { stickX = 0f; pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) { stickX = 0f; buttonsMask &= ~(1 << 10); pushInput(); return true; }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) { stickX = 0f; buttonsMask &= ~(1 << 11); pushInput(); return true; }
         return super.onKeyUp(keyCode, event);
     }
 

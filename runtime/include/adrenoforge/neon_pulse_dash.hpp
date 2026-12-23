@@ -744,11 +744,11 @@ public:
         const Vec4f carbon_col = {0.06f, 0.08f, 0.13f, 0.42f};
         const Vec4f metal_mat  = {0.0f, 0.0f, 0.0f, 2.0f};
         const Vec4f cyan_em    = {0.0f, 2.4f, 2.8f, 4.0f};
-        const Vec4f crim_em    = {2.8f, 0.15f, 0.55f, 4.0f};
-        const Vec4f gold_em    = {2.6f, 2.0f, 0.08f, 4.0f};
-        const Vec4f orange_em  = {2.8f, 1.1f, 0.05f, 4.0f};
-        const Vec4f mag_em     = {2.8f, 0.22f, 1.5f, 4.0f};
-        const Vec4f emer_em    = {0.12f, 2.6f, 1.4f, 4.0f};
+        const Vec4f crim_em    = {3.6f, 0.04f, 0.14f, 4.0f};
+        const Vec4f gold_em    = {2.8f, 2.05f, 0.04f, 4.0f};
+        const Vec4f orange_em  = {3.2f, 0.95f, 0.03f, 4.0f};
+        const Vec4f mag_em     = {3.0f, 0.12f, 1.45f, 4.0f};
+        const Vec4f emer_em    = {0.08f, 2.8f, 1.35f, 4.0f};
 
         // 1. Wet Reflective Cyber Highway Deck + Neon Edge Rails (matType=0 wet dock shader!)
         mesh3d::push_obox(op_v, op_i, {px + 18.0f, -0.25f, 0.0f}, {54.0f, 0.25f, 3.2f}, {0,0,0},
@@ -756,7 +756,7 @@ public:
         mesh3d::push_obox(op_v, op_i, {px + 18.0f, 0.05f,  2.45f}, {54.0f, 0.07f, 0.12f}, {0,0,0}, {0.1f,0.9f,1.0f,0.1f}, accent_em);
         mesh3d::push_obox(op_v, op_i, {px + 18.0f, 0.05f, -2.45f}, {54.0f, 0.07f, 0.12f}, {0,0,0}, {0.1f,0.9f,1.0f,0.1f}, accent_em);
 
-        // 2. Overhead Cyber Highway Gantry Arches + 110-176 BPM 3D Equalizer Megacity Skyline
+        // 2. Overhead Cyber Highway Gantry Arches + 110-176 BPM Grounded 3D Equalizer Megacity Skyline
         float arch0 = std::floor(px / 15.0f) * 15.0f;
         for (float ax = arch0 - 15.0f; ax <= arch0 + 60.0f; ax += 15.0f) {
             mesh3d::push_obox(op_v, op_i, {ax, 3.0f, -3.1f}, {0.22f, 3.1f, 0.22f}, {0,0,0}, carbon_col, metal_mat);
@@ -767,11 +767,13 @@ public:
         float city0 = std::floor(px / 6.0f) * 6.0f;
         for (float cx = city0 - 12.0f; cx <= city0 + 60.0f; cx += 6.0f) {
             int idx = std::abs(static_cast<int>(std::round(cx / 6.0f)));
-            float h = (4.5f + 6.5f * std::fabs(std::sin(idx * 1.37f + elapsed * 1.4f))) * (0.85f + beat_pulse * 0.22f);
+            float top_y = (4.5f + 6.5f * std::fabs(std::sin(idx * 1.37f + elapsed * 1.4f))) * (0.85f + beat_pulse * 0.22f);
+            float bot_y = -18.0f;
+            float hh = (top_y - bot_y) * 0.5f;
             float zpos = -9.0f - static_cast<float>(idx % 3) * 2.5f;
-            mesh3d::push_obox(op_v, op_i, {cx, h * 0.5f - 0.5f, zpos}, {1.15f, h * 0.5f, 1.15f}, {0,0,0},
-                              {0.05f, 0.07f, 0.14f, 0.35f}, {0,0,0, 2.0f});
-            mesh3d::push_obox(op_v, op_i, {cx, h - 0.45f, zpos}, {1.18f, 0.12f, 1.18f}, {0,0,0}, {0.2f,0.9f,1.0f,0.1f}, accent_em);
+            mesh3d::push_obox(op_v, op_i, {cx, bot_y + hh, zpos}, {1.20f, hh, 1.20f}, {0,0,0},
+                              {0.04f, 0.06f, 0.13f, 0.35f}, {0,0,0, 2.0f});
+            mesh3d::push_obox(op_v, op_i, {cx, top_y + 0.05f, zpos}, {1.22f, 0.12f, 1.22f}, {0,0,0}, {0.15f,0.9f,1.0f,0.1f}, accent_em);
         }
 
         // 3. Visible 3D Cyber-Mecha Obstacles, Stargates, Barriers & Gold Beat Shards
@@ -782,9 +784,9 @@ public:
                 float base_y = top ? (kTrackH + 0.45f) : 0.0f;
                 float dir = top ? -1.0f : 1.0f;
                 mesh3d::push_cylinder(op_v, op_i, {o.x, base_y + dir * 0.16f, 0.0f}, 0.52f, 0.42f, 0.16f, {0,0,0}, 10, carbon_col, metal_mat);
-                mesh3d::push_cylinder(op_v, op_i, {o.x, base_y + dir * 0.36f, 0.0f}, 0.40f, 0.34f, 0.06f, {0,0,0}, 10, {1,0.78f,0.0f,0.25f}, gold_em);
+                mesh3d::push_cylinder(op_v, op_i, {o.x, base_y + dir * 0.36f, 0.0f}, 0.40f, 0.34f, 0.06f, {0,0,0}, 10, {0.95f,0.72f,0.0f,0.22f}, gold_em);
                 mesh3d::push_cylinder(op_v, op_i, {o.x, base_y + dir * 0.92f, 0.0f}, top ? 0.02f : 0.24f, top ? 0.24f : 0.02f, 0.54f,
-                                      {0, elapsed * 1.6f, 0}, 10, {1.0f, 0.12f, 0.32f, 0.12f}, crim_em);
+                                      {0, elapsed * 1.6f, 0}, 10, {0.85f, 0.02f, 0.08f, 0.12f}, crim_em);
             } else if (o.type == NpdObjType::Block) {
                 mesh3d::push_obox(op_v, op_i, {o.x + o.w * 0.5f, o.y + o.h * 0.5f, 0.0f}, {o.w * 0.5f, o.h * 0.5f, 0.95f}, {0,0,0}, carbon_col, metal_mat);
                 mesh3d::push_obox(op_v, op_i, {o.x + o.w * 0.5f, o.y + o.h - 0.06f, 0.0f}, {o.w * 0.51f, 0.07f, 1.0f}, {0,0,0}, titan_col, metal_mat);
@@ -817,13 +819,13 @@ public:
                 for (int t = 0; t < 8; ++t) {
                     float a = static_cast<float>(t) * 0.7854f - elapsed * 8.0f;
                     mesh3d::push_obox(op_v, op_i, {o.x + std::cos(a) * 0.82f, o.y + std::sin(a) * 0.82f, 0.0f},
-                                      {0.24f, 0.09f, 0.07f}, {0, 0, a + 0.25f}, {1.0f, 0.1f, 0.3f, 0.12f}, crim_em);
+                                      {0.24f, 0.09f, 0.07f}, {0, 0, a + 0.25f}, {0.90f, 0.04f, 0.12f, 0.12f}, crim_em);
                 }
             } else if (o.type == NpdObjType::LaserGate) {
                 bool on = (std::sin(elapsed * o.freq * 3.14159f) > 0.15f);
                 mesh3d::push_obox(op_v, op_i, {o.x, 0.15f, 0.0f}, {0.35f, 0.15f, 0.9f}, {0,0,0}, carbon_col, metal_mat);
                 if (on) {
-                    mesh3d::push_obox(fx_v, fx_i, {o.x, 1.45f, 0.0f}, {0.10f, 1.35f, 0.85f}, {0,0,0}, {1.0f, 0.08f, 0.28f, 0.7f}, crim_em);
+                    mesh3d::push_obox(fx_v, fx_i, {o.x, 1.45f, 0.0f}, {0.10f, 1.35f, 0.85f}, {0,0,0}, {1.0f, 0.05f, 0.16f, 0.7f}, crim_em);
                 }
             } else if (o.type == NpdObjType::PortalShip || o.type == NpdObjType::PortalCube ||
                        o.type == NpdObjType::PortalGrav || o.type == NpdObjType::PortalGravNorm ||
@@ -867,7 +869,7 @@ public:
             float bx = px + 14.5f;
             float by = 2.6f + std::sin(elapsed * 2.2f) * 0.9f;
             mesh3d::push_obox(op_v, op_i, {bx, by, 0.0f}, {1.2f, 1.35f, 1.2f}, {0, elapsed * 0.8f, 0}, carbon_col, metal_mat);
-            mesh3d::push_obox(op_v, op_i, {bx - 1.22f, by, 0.0f}, {0.15f, 0.55f, 0.65f}, {0,0,0}, {1,0.1f,0.3f,0.1f}, crim_em);
+            mesh3d::push_obox(op_v, op_i, {bx - 1.22f, by, 0.0f}, {0.15f, 0.55f, 0.65f}, {0,0,0}, {0.9f,0.04f,0.12f,0.1f}, crim_em);
             mesh3d::push_cylinder(op_v, op_i, {bx, by, 0.0f}, 2.1f, 2.1f, 0.16f, {elapsed * 1.4f, 0, 1.5708f}, 16, titan_col, metal_mat);
         }
 
@@ -888,13 +890,13 @@ public:
                               {pt.r, pt.g, pt.b, al * 0.85f}, {pt.r * 2.4f, pt.g * 2.4f, pt.b * 2.4f, 5.0f});
         }
 
-        // 7. Smooth Spring-Blended Dual 3D Cinema Camera (Side Perspective <-> Over-the-Shoulder Chase!)
+        // 7. Smooth Spring-Blended Dual 3D Cinema Camera (Hero cleanly framed on Odin 2's 34-deg FOV!)
         float blend = std::clamp(cam_chase_blend.value, 0.0f, 1.0f);
         float cy = cam_y_spring.value;
-        Vec3f side_eye{px + 1.8f, 3.0f + cy * 0.22f, 10.4f};
-        Vec3f side_tgt{px + 6.5f, 1.9f + cy * 0.26f, -0.3f};
-        Vec3f chase_eye{px - 5.6f, 2.25f + cy * 0.42f, 1.45f};
-        Vec3f chase_tgt{px + 11.2f, 1.65f + cy * 0.32f, 0.0f};
+        Vec3f side_eye{px + 2.6f, 3.35f + cy * 0.24f, 14.2f};
+        Vec3f side_tgt{px + 3.4f, 1.75f + cy * 0.24f, 0.0f};
+        Vec3f chase_eye{px - 7.8f, 3.10f + cy * 0.42f, 1.25f};
+        Vec3f chase_tgt{px + 10.5f, 1.75f + cy * 0.30f, 0.0f};
         out_eye = {
             side_eye.x + (chase_eye.x - side_eye.x) * blend,
             side_eye.y + (chase_eye.y - side_eye.y) * blend,

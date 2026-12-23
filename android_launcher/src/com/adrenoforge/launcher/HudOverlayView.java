@@ -172,21 +172,25 @@ public class HudOverlayView extends View {
         pText.setColor(Color.WHITE);
         c.drawText("切卡带 [R1]", rectSwitchBtn.centerX(), rectSwitchBtn.centerY() + 8 * s, pText);
 
+        boolean isNpd = (title != null && title.contains("Neon Pulse Dash"));
         // Neon metallic Title Typography
         pText.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC));
         pText.setTextAlign(Paint.Align.CENTER);
         pText.setTextSize(116 * s);
-        pText.setColor(Color.argb(150, 236, 72, 153));
-        c.drawText("NEON RAIN HARBOR", W * 0.5f + 5 * s, H * 0.34f + 5 * s, pText);
+        String heroTitle = isNpd ? "NEON PULSE DASH" : "NEON RAIN HARBOR";
+        pText.setColor(Color.argb(150, isNpd ? 255 : 236, isNpd ? 196 : 72, isNpd ? 0 : 153));
+        c.drawText(heroTitle, W * 0.5f + 5 * s, H * 0.34f + 5 * s, pText);
         pText.setShader(new LinearGradient(W * 0.25f, H * 0.22f, W * 0.75f, H * 0.38f,
-            Color.rgb(103, 232, 249), Color.rgb(244, 114, 182), Shader.TileMode.CLAMP));
-        c.drawText("NEON RAIN HARBOR", W * 0.5f, H * 0.34f, pText);
+            Color.rgb(0, 245, 255), isNpd ? Color.rgb(255, 208, 0) : Color.rgb(244, 114, 182), Shader.TileMode.CLAMP));
+        c.drawText(heroTitle, W * 0.5f, H * 0.34f, pText);
         pText.setShader(null);
 
         pText.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
         pText.setTextSize(28 * s);
         pText.setColor(Color.rgb(190, 225, 255));
-        c.drawText("赛博霓虹雨夜  //  3D PBR · JOLT PHYSICS v5.2 · glTF .GLB SKELETAL ENGINE", W * 0.5f, H * 0.42f, pText);
+        c.drawText(isNpd
+            ? "霓虹脉动冲刺  //  18 关 × 3 分钟真 3D 赛博机甲 · JOLT 120HZ CCD & 约束物理"
+            : "赛博霓虹雨夜  //  3D PBR · JOLT PHYSICS v5.2 · glTF .GLB SKELETAL ENGINE", W * 0.5f, H * 0.42f, pText);
 
         // Pulsing Engage Button
         rectStartBtn.set(W * 0.5f - 260 * s, H * 0.56f, W * 0.5f + 260 * s, H * 0.56f + 96 * s);
@@ -195,23 +199,27 @@ public class HudOverlayView extends View {
             Color.argb(215, 10, 32, 54), Color.argb(glowA, 56, 248, 255), 4f * s);
         pText.setTextSize(38 * s);
         pText.setColor(Color.WHITE);
-        c.drawText("PRESS [A] / 点此开战", rectStartBtn.centerX(), rectStartBtn.centerY() + 13 * s, pText);
+        c.drawText(isNpd ? "PRESS [A] / 点此冲刺" : "PRESS [A] / 点此开战", rectStartBtn.centerX(), rectStartBtn.centerY() + 13 * s, pText);
 
         // Bottom Engine & Controls footer
         pText.setTextSize(23 * s);
         pText.setColor(Color.rgb(165, 200, 230));
-        c.drawText("[A] 跳跃/二段跳   [X] 三段斩/空中下劈   [B] 冲刺   [L1] 完美弹反   [Y] 过载   [Start] 暂停", W * 0.5f, H * 0.86f, pText);
+        c.drawText(isNpd
+            ? "[A] 短按轻跳/长按高跳   [R2/Y] 相位破盾   [B] 空中下砸   [L1] 切换3D机位   [X] 浮游存档   [←/→] 切换18关"
+            : "[A] 跳跃/二段跳   [X] 三段斩/空中下劈   [B] 冲刺   [L1] 完美弹反   [Y] 过载   [Start] 暂停", W * 0.5f, H * 0.86f, pText);
         pText.setTextSize(21 * s);
         pText.setColor(Color.rgb(110, 155, 195));
-        c.drawText(String.format("%s · %s · Jolt v5.2 NEON · Luau %s · :19877", gpuName, tfLabel, luauMode), W * 0.5f, H * 0.92f, pText);
+        c.drawText(String.format("%s · %s · Jolt v5.2 120Hz CCD · Luau %s · :19877", gpuName, tfLabel, luauMode), W * 0.5f, H * 0.92f, pText);
     }
 
     private void drawCombatHud(Canvas c, float W, float H, float s, float pulse) {
-        // 1. Top-Left Glassmorphic Hero Portrait + HP + 3 Energy Cells
+        boolean isNpd = (title != null && title.contains("Neon Pulse Dash"));
+        // 1. Top-Left Panel
         float px = 28 * s, py = 24 * s, pw = 540 * s, ph = 132 * s;
         drawAngledBox(c, px, py, pw, ph, 18 * s, Color.argb(195, 7, 14, 28), Color.argb(225, 34, 211, 238), 2.8f * s);
 
-        if (portraitBmp != null) {
+        float bx = px + (isNpd ? 36 * s : 146 * s);
+        if (!isNpd && portraitBmp != null) {
             Rect src = new Rect(0, 0, portraitBmp.getWidth(), portraitBmp.getHeight());
             RectF dst = new RectF(px + 22 * s, py + 14 * s, px + 126 * s, py + 118 * s);
             pFill.setColor(Color.rgb(12, 24, 44));
@@ -222,32 +230,35 @@ public class HudOverlayView extends View {
             c.drawRect(dst, pStroke);
         }
 
-        float bx = px + 146 * s;
         pText.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
         pText.setTextAlign(Paint.Align.LEFT);
         pText.setTextSize(26 * s);
         pText.setColor(Color.rgb(224, 245, 255));
-        c.drawText("KAI-09", bx, py + 38 * s, pText);
+        c.drawText(isNpd ? String.format("STAGE %02d / 18", wave) : "KAI-09", bx, py + 38 * s, pText);
         pText.setTextAlign(Paint.Align.RIGHT);
-        pText.setColor(Color.rgb(52, 211, 153));
-        c.drawText(hp + " / " + maxHp, px + pw - 32 * s, py + 38 * s, pText);
+        pText.setColor(isNpd ? Color.rgb(255, 208, 0) : Color.rgb(52, 211, 153));
+        c.drawText(isNpd ? (hp + "%") : (hp + " / " + maxHp), px + pw - 32 * s, py + 38 * s, pText);
 
-        // HP bar
-        float barW = pw - 178 * s;
+        // Progress / HP bar
+        float barW = pw - (isNpd ? 72 * s : 178 * s);
         pFill.setColor(Color.argb(220, 22, 34, 54));
         c.drawRect(bx, py + 48 * s, bx + barW, py + 74 * s, pFill);
         float hpFrac = Math.max(0f, Math.min(1f, (float) hp / (float) maxHp));
-        pFill.setShader(new LinearGradient(bx, 0, bx + barW, 0, Color.rgb(16, 185, 129), Color.rgb(56, 248, 255), Shader.TileMode.CLAMP));
+        pFill.setShader(new LinearGradient(bx, 0, bx + barW, 0,
+            isNpd ? Color.rgb(0, 245, 255) : Color.rgb(16, 185, 129),
+            isNpd ? Color.rgb(255, 208, 0) : Color.rgb(56, 248, 255), Shader.TileMode.CLAMP));
         c.drawRect(bx, py + 48 * s, bx + barW * hpFrac, py + 74 * s, pFill);
         pFill.setShader(null);
 
-        // 3 Segmented Overdrive Energy Cells
+        // 3 Gold Shard Slots (NPD) OR 3 Overdrive Energy Cells
         float cellGap = 10 * s;
         float cellW = (barW - cellGap * (maxEnergy - 1)) / maxEnergy;
         for (int i = 0; i < maxEnergy; i++) {
             float cx = bx + i * (cellW + cellGap);
             boolean filled = i < energy;
-            if (filled && energy >= maxEnergy) {
+            if (isNpd) {
+                pFill.setColor(filled ? Color.rgb(255, 208, 0) : Color.argb(200, 32, 36, 56));
+            } else if (filled && energy >= maxEnergy) {
                 pFill.setColor(Color.rgb(56, 248, 255));
             } else if (filled) {
                 pFill.setColor(Color.rgb(14, 185, 233));
@@ -256,14 +267,19 @@ public class HudOverlayView extends View {
             }
             c.drawRect(cx, py + 86 * s, cx + cellW, py + 110 * s, pFill);
         }
-        if (energy >= maxEnergy) {
+        if (isNpd) {
+            pText.setTextAlign(Paint.Align.LEFT);
+            pText.setTextSize(19 * s);
+            pText.setColor(Color.rgb(254, 240, 138));
+            c.drawText("GOLD BEAT SHARDS " + energy + " / 3", bx + 8 * s, py + 105 * s, pText);
+        } else if (energy >= maxEnergy) {
             pText.setTextAlign(Paint.Align.LEFT);
             pText.setTextSize(19 * s);
             pText.setColor(Color.argb((int) (180 + 75 * pulse), 253, 224, 71));
             c.drawText("[Y] OVERDRIVE READY!", bx, py + 106 * s, pText);
         }
 
-        // 2. Top-Right Combo Rank + Wave + Pause Button
+        // 2. Top-Right Combo / Multiplier + Stage + Pause Button
         rectPauseBtn.set(W - 154 * s, 24 * s, W - 28 * s, 82 * s);
         drawAngledBox(c, rectPauseBtn.left, rectPauseBtn.top, rectPauseBtn.width(), rectPauseBtn.height(), 12 * s,
             Color.argb(190, 12, 20, 38), Color.rgb(100, 180, 220), 2.2f * s);
@@ -274,22 +290,23 @@ public class HudOverlayView extends View {
 
         float rw = 340 * s, rh = 128 * s;
         float rx = W - rw - 170 * s, ry = 24 * s;
-        drawAngledBox(c, rx, ry, rw, rh, 18 * s, Color.argb(195, 14, 10, 28), Color.argb(225, 236, 72, 153), 2.8f * s);
+        drawAngledBox(c, rx, ry, rw, rh, 18 * s, Color.argb(195, 14, 10, 28),
+            isNpd ? Color.argb(225, 255, 208, 0) : Color.argb(225, 236, 72, 153), 2.8f * s);
 
-        String rank = combo >= 20 ? "S" : (combo >= 12 ? "A" : (combo >= 5 ? "B" : "C"));
+        String rank = isNpd ? ("x" + Math.max(1, combo)) : (combo >= 20 ? "S" : (combo >= 12 ? "A" : (combo >= 5 ? "B" : "C")));
         pText.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC));
         pText.setTextAlign(Paint.Align.LEFT);
-        pText.setTextSize(82 * s);
-        pText.setColor(combo >= 20 ? Color.rgb(56, 248, 255) : Color.rgb(244, 114, 182));
-        c.drawText(rank, rx + 26 * s, ry + 92 * s, pText);
+        pText.setTextSize(isNpd ? 68 * s : 82 * s);
+        pText.setColor(isNpd ? Color.rgb(255, 208, 0) : (combo >= 20 ? Color.rgb(56, 248, 255) : Color.rgb(244, 114, 182)));
+        c.drawText(rank, rx + 26 * s, ry + 88 * s, pText);
 
         pText.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-        pText.setTextSize(34 * s);
+        pText.setTextSize(30 * s);
         pText.setColor(Color.WHITE);
-        c.drawText(combo + " HIT", rx + 114 * s, ry + 56 * s, pText);
-        pText.setTextSize(23 * s);
-        pText.setColor(Color.rgb(244, 114, 182));
-        c.drawText("WAVE " + wave + " / " + totalWaves, rx + 114 * s, ry + 96 * s, pText);
+        c.drawText(isNpd ? "OVERDRIVE" : (combo + " HIT"), rx + 128 * s, ry + 56 * s, pText);
+        pText.setTextSize(22 * s);
+        pText.setColor(isNpd ? Color.rgb(0, 245, 255) : Color.rgb(244, 114, 182));
+        c.drawText(isNpd ? ("LV." + String.format("%02d", wave) + " / 18") : ("WAVE " + wave + " / " + totalWaves), rx + 128 * s, ry + 96 * s, pText);
 
         // Optional Telemetry Pill (toggled in Pause menu)
         if (showPerf) {
@@ -300,7 +317,7 @@ public class HudOverlayView extends View {
             c.drawText(String.format("%.0f FPS | GPU %.2f ms | %s | %s", fps, gpuMs, tfLabel, luauMode), 46 * s, 198 * s, pText);
         }
 
-        // 3. Dynamic Center Banner (Wave intro / Perfect Parry / Hot-Reload)
+        // 3. Dynamic Center Banner (Wave intro / Stage / Dash Break / Camera Switch)
         if (banner != null && banner.length() > 0) {
             float bw = Math.min(W * 0.66f, Math.max(460 * s, banner.length() * 24 * s + 90 * s));
             float bx0 = (W - bw) * 0.5f;
@@ -312,7 +329,7 @@ public class HudOverlayView extends View {
             c.drawText(banner, W * 0.5f, by0 + 39 * s, pText);
         }
 
-        // 4. Sculpted Bottom-Center Boss HP + Posture Break Gauge (Wave 4 SHOGUN-MK4)
+        // 4. Sculpted Bottom-Center Boss HP Gauge
         if (bossName != null && bossName.length() > 0 && bossMaxHp > 0f) {
             float bw = 920 * s, bh = 104 * s;
             float bx0 = (W - bw) * 0.5f, by0 = H - bh - 28 * s;
@@ -322,12 +339,13 @@ public class HudOverlayView extends View {
             pText.setTextAlign(Paint.Align.LEFT);
             pText.setTextSize(26 * s);
             pText.setColor(Color.rgb(254, 205, 211));
-            String bTitle = bossName + (bossPhase >= 2 ? "  //  PHASE 2 OVERHEAT" : "  //  PHASE 1");
+            String bTitle = isNpd ? bossName : (bossName + (bossPhase >= 2 ? "  //  PHASE 2 OVERHEAT" : "  //  PHASE 1"));
             c.drawText(bTitle, bx0 + 36 * s, by0 + 34 * s, pText);
 
             pText.setTextAlign(Paint.Align.RIGHT);
             pText.setColor(Color.rgb(251, 191, 36));
-            c.drawText(String.format("POSTURE %.0f%%", (bossPosture / bossMaxPosture) * 100f), bx0 + bw - 36 * s, by0 + 34 * s, pText);
+            c.drawText(isNpd ? String.format("CORE %.0f / %.0f", bossHp, bossMaxHp)
+                             : String.format("POSTURE %.0f%%", (bossPosture / bossMaxPosture) * 100f), bx0 + bw - 36 * s, by0 + 34 * s, pText);
 
             float ibw = bw - 72 * s;
             pFill.setColor(Color.rgb(34, 20, 38));
@@ -337,20 +355,21 @@ public class HudOverlayView extends View {
             c.drawRect(bx0 + 36 * s, by0 + 46 * s, bx0 + 36 * s + ibw * bFrac, by0 + 70 * s, pFill);
             pFill.setShader(null);
 
-            // Golden Posture bar
+            // Golden Posture / Core Shield bar
             float pw2 = ibw * 0.72f;
             float px2 = (W - pw2) * 0.5f;
             pFill.setColor(Color.rgb(34, 26, 20));
             c.drawRect(px2, by0 + 78 * s, px2 + pw2, by0 + 92 * s, pFill);
-            float pFrac = Math.max(0f, Math.min(1f, bossPosture / bossMaxPosture));
+            float pFrac = isNpd ? bFrac : Math.max(0f, Math.min(1f, bossPosture / bossMaxPosture));
             pFill.setColor(Color.rgb(251, 191, 36));
             c.drawRect(px2, by0 + 78 * s, px2 + pw2 * pFrac, by0 + 92 * s, pFill);
         } else {
-            // Subtle bottom-left gamepad legend when Boss bar isn't taking bottom focus
             pText.setTextAlign(Paint.Align.LEFT);
             pText.setTextSize(22 * s);
-            pText.setColor(Color.argb(200, 195, 225, 245));
-            c.drawText("[A] 跳跃/二段跳   [X] 三段斩/空中下劈   [B] 冲刺   [L1] 完美弹反   [Y] 过载", 34 * s, H - 30 * s, pText);
+            pText.setColor(Color.argb(215, 195, 225, 245));
+            c.drawText(isNpd
+                ? "[A] 短按轻跳/长按高跳   [R2/Y] 相位破盾   [B] 空中下砸   [L1] 切换3D机位   [X] 浮游存档   [←/→] 切换18关"
+                : "[A] 跳跃/二段跳   [X] 三段斩/空中下劈   [B] 冲刺   [L1] 完美弹反   [Y] 过载", 34 * s, H - 30 * s, pText);
         }
     }
 

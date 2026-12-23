@@ -1507,9 +1507,23 @@ struct ZeroCopyConsoleEngine {
                     world.physics.step(dt);
                     audio.set_rhythm_bpm(npd.bpm);
                     world.bgm_intensity = (npd.current_act() >= 4) ? 2 : 1;
+                    world.hud_hp = static_cast<int>(npd.progress_pct());
+                    world.hud_max_hp = 100;
+                    world.hud_energy = npd.shards_collected;
+                    world.hud_max_energy = 3;
+                    world.hud_wave = npd.level_index + 1;
+                    world.hud_total_waves = 18;
                     world.hud_combo = npd.combo;
                     world.hud_banner = npd.banner;
                     world.hud_banner_timer = npd.banner_timer;
+                    if (npd.current_meta().has_boss && npd.boss_hp > 0) {
+                        world.boss_name = "NEON GUARDIAN // PHASE DASH CORE";
+                        world.boss_hp = static_cast<float>(npd.boss_hp);
+                        world.boss_max_hp = static_cast<float>(npd.boss_max_hp);
+                    } else {
+                        world.boss_name.clear();
+                        world.boss_max_hp = 0.0f;
+                    }
                     for (const auto& s : npd.sfx_queue) audio.trigger_sfx(s.id, s.vol, s.pitch, 0.0f);
                     npd.sfx_queue.clear();
                 }
@@ -1685,7 +1699,7 @@ struct ZeroCopyConsoleEngine {
                                            npd.current_meta().name, npd.current_act(), npd.bpm, npd.progress_pct(),
                                            npd.shards_collected, npd.chase_camera ? "3D CHASE [L1]" : "3D SIDE [L1]");
                     }
-                    ImGui::Text("1. Jolt 5.2 (120Hz CCD): %.0f us | %u bodies | %u constraints | %u CCD",
+                    ImGui::Text("1. Jolt 120Hz CCD  : %.0f us | %u bodies | %u limits | %u CCD",
                                 world.physics.jolt_step_us, world.physics.jolt_active_bodies,
                                 world.physics.jolt_constraint_count, world.physics.jolt_ccd_bodies);
                     ImGui::Text("2. ozz-animation NEON  : %d+%d joints | %d+%d SIMD clips",
