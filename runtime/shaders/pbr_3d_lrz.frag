@@ -135,6 +135,79 @@ void main() {
     float matType = inEmissionMat.w;
     float time = uScene.cameraPosAndTime.w;
 
+    // === NINTENDO CANDY-TOON CEL-SHADING PIPELINE (Super Mario Wonder / Fall Guys / Kirby style!) ===
+    if (uScene.themeParams.x >= 2.5) {
+        vec3 V = normalize(uScene.cameraPosAndTime.xyz - inWorldPos);
+        vec3 Ldir = normalize(vec3(0.45, 0.85, 0.42)); // Crisp sunny cartoon key light!
+        float shadow = sample_shadow_pcf(inWorldPos, N, Ldir);
+
+        // Clean glossy candy track pattern on road deck (matType < 0.5) - NO gritty dark concrete!
+        if (matType < 0.5) {
+            vec2 tile = floor(inWorldPos.xz * 0.55);
+            float chk = mod(tile.x + tile.y, 2.0);
+            vec2 fuv = fract(inWorldPos.xz * 0.55);
+            float seam = smoothstep(0.03, 0.06, min(min(fuv.x, 1.0 - fuv.x), min(fuv.y, 1.0 - fuv.y)));
+            vec3 tileA = albedo;
+            vec3 tileB = albedo * vec3(0.92, 0.96, 1.03);
+            albedo = mix(tileA * 0.86, mix(tileA, tileB, chk), seam);
+        } else if (matType > 3.5 && inWorldPos.z < -12.0 && length(em) < 0.05) {
+            // Cute pastel toy-town building rounded windows (warm cream & mint glowing windows!)
+            vec2 wuv = fract(vec2(inWorldPos.x * 0.85, inWorldPos.y * 0.72));
+            vec2 wid = floor(vec2(inWorldPos.x * 0.85, inWorldPos.y * 0.72));
+            float wh = fract(sin(dot(wid, vec2(12.9898, 78.233))) * 43758.5453);
+            vec2 wd = abs(wuv - 0.5);
+            float winMask = smoothstep(0.28, 0.24, max(wd.x, wd.y));
+            if (winMask > 0.1 && inWorldPos.y > -2.0) {
+                vec3 winCol = (wh > 0.45) ? vec3(1.0, 0.96, 0.72) : vec3(0.68, 0.94, 1.0);
+                albedo = mix(albedo, winCol, winMask * 0.88);
+                em += winCol * winMask * 0.28;
+            }
+        }
+
+        // 3-Band Quantized Nintendo Cel-Shading (Warm sunlit top -> Pure candy mid -> Clean cool lavender shadow!)
+        float ndl = dot(N, Ldir) * 0.5 + 0.5;
+        float litFactor = ndl * (0.45 + 0.55 * shadow);
+        float bandHigh = smoothstep(0.72, 0.77, litFactor);
+        float bandMid  = smoothstep(0.42, 0.48, litFactor);
+
+        vec3 shadowTint = vec3(0.62, 0.68, 0.90); // Clean sky-blue/lavender Nintendo shadow (NEVER muddy black!)
+        vec3 midTint    = vec3(0.98, 0.98, 1.00);
+        vec3 sunTint    = vec3(1.14, 1.12, 1.04); // Warm cheerful sunlight highlight!
+        vec3 celLight   = mix(shadowTint, mix(midTint, sunTint, bandHigh), bandMid);
+
+        // Crisp hard-edged glossy candy/toy-plastic specular highlight pill (Fall Guys / Mario shine!)
+        vec3 H = normalize(V + Ldir);
+        float ndh = max(dot(N, H), 0.0);
+        float specThresh = mix(0.88, 0.96, rough);
+        float candySpec = smoothstep(specThresh, specThresh + 0.025, ndh) * (0.45 + 0.55 * shadow) * (1.0 - rough * 0.65);
+
+        // Soft bright sky bounce rim-light on upward/silhouette edges
+        float ndv = max(dot(N, V), 0.0);
+        float rim = smoothstep(0.62, 0.86, 1.0 - ndv) * max(N.y * 0.5 + 0.5, 0.25);
+
+        vec3 color = albedo * celLight + vec3(1.0, 0.99, 0.96) * candySpec * 0.52 + vec3(0.85, 0.96, 1.0) * rim * 0.28;
+
+        // Clean additive candy glow for crystals, gems, rings, eyes & lights (softly controlled so it never washes out!)
+        color += em * 0.34;
+
+        // Crisp subtle comic/Nintendo dark-indigo silhouette ink rim on foreground props/characters/obstacles!
+        if (matType > 1.5 && matType < 3.5 && inWorldPos.z > -8.0 && length(em) < 0.8) {
+            float inkEdge = smoothstep(0.28, 0.14, ndv);
+            color = mix(color, vec3(0.10, 0.09, 0.24), inkEdge * 0.72);
+        }
+
+        // Gentle sunny sky-mist depth fade for distant background hills & toy-town towers
+        float camDist = length(uScene.cameraPosAndTime.xyz - inWorldPos);
+        float fogAmt = clamp((camDist - 18.0) / 56.0, 0.0, 0.52);
+        vec3 skyFog = clamp(uScene.fogColorAndDensity.rgb * 1.15, vec3(0.62, 0.84, 0.98), vec3(1.0));
+        color = mix(color, skyFog, fogAmt);
+
+        // Vibrant Nintendo sRGB output (preserves bright candy saturation!)
+        color = color / (1.0 + max(vec3(0.0), color - 0.92) * 0.65);
+        outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+        return;
+    }
+
     if (matType < 0.5) {
         // Material 0: Hardware ASTC 4x4 Wet Concrete Harbor Slabs + Normal Map + Live Rain/Combat Ripples!
         vec2 cUV = inWorldPos.xz * 0.32;

@@ -1,5 +1,6 @@
 #version 460
-// Sky + Moon gradient background quad rendered in Forward+ 4x MSAA GMEM RenderPass
+// Sky background quad rendered in Forward+ 4x MSAA GMEM RenderPass
+// Supports both Cyberpunk Night Sky (themeParams.x < 2.5) and Nintendo Candy-Toon Sunny Cumulus Sky (themeParams.x >= 2.5)!
 
 struct PointLight {
     vec4 posRadius;
@@ -14,7 +15,7 @@ layout(std140, set = 0, binding = 0) uniform SceneUBO {
     vec4 fogColorAndDensity;
     vec4 dirLightDir;
     vec4 dirLightColor;
-    vec4 themeParams;
+    vec4 themeParams; // x >= 2.5 => Nintendo Candy-Toon mode; y = biome (0..5); z = beatPulse
     uvec4 lightCountAndPad;
     PointLight lights[128];
 } uScene;
@@ -27,6 +28,23 @@ vec3 aces_tonemap(vec3 x) {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 
+// Crisp scalloped Nintendo/Mario-Wonder fluffy cartoon cloud puff SDF
+float cloud_layer(vec2 uv, float yBase, float scale, float speed, float time, float seed) {
+    vec2 p = vec2(uv.x * scale + time * speed + seed, (uv.y - yBase) * scale * 1.45);
+    float cell = floor(p.x);
+    vec2 f = vec2(fract(p.x) - 0.5, p.y);
+    float h = fract(sin(cell * 127.1 + seed * 31.7) * 43758.5453);
+    f.y -= (h - 0.5) * 0.24;
+    // 4 overlapping round cartoon cloud puffs
+    float d = length(f * vec2(1.0, 1.35) - vec2(0.0, -0.02)) - 0.26;
+    d = min(d, length(f * vec2(1.0, 1.35) - vec2(-0.22, 0.05)) - 0.20);
+    d = min(d, length(f * vec2(1.0, 1.35) - vec2( 0.22, 0.06)) - 0.19);
+    d = min(d, length(f * vec2(1.0, 1.35) - vec2( 0.05, -0.10)) - 0.21);
+    // Flat bottom cut for classic stylized Nintendo cumulus silhouette
+    float bottomCut = f.y - 0.14;
+    return max(d, bottomCut);
+}
+
 void main() {
     vec2 uv = vec2(inUV);
     float rot = uScene.dirLightDir.w;
@@ -37,6 +55,83 @@ void main() {
     } else if (rot > 2.5) {
         uv = vec2(1.0 - inUV.y, inUV.x);
     }
+
+    // === NINTENDO CANDY-TOON SUNNY SKY & FLUFFY CUMULUS CLOUDS ===
+    if (uScene.themeParams.x >= 2.5) {
+        float t = uScene.cameraPosAndTime.w;
+        float biome = uScene.themeParams.y;
+        float beatP = uScene.themeParams.z;
+
+        // 6 cheerful macaron sky palettes per chapter (default Lv.01: Sunny Mario Wonder Blue Sky!)
+        vec3 topCol = vec3(0.10, 0.58, 0.98); // Vivid azure cerulean
+        vec3 midCol = vec3(0.36, 0.82, 1.00); // Bright turquoise sky
+        vec3 botCol = vec3(0.86, 0.97, 1.00); // Creamy sunlit horizon
+        vec3 sunCol = vec3(1.00, 0.96, 0.72);
+        vec3 cloudShade = vec3(0.76, 0.89, 0.99);
+
+        if (biome > 0.5 && biome < 1.5) { // Ch.2: Golden Tropical Sunset
+            topCol = vec3(0.24, 0.54, 0.96);
+            midCol = vec3(1.00, 0.66, 0.54);
+            botCol = vec3(1.00, 0.92, 0.72);
+            cloudShade = vec3(0.98, 0.78, 0.76);
+        } else if (biome >= 1.5 && biome < 2.5) { // Ch.3: Cotton-Candy Pastel
+            topCol = vec3(0.36, 0.62, 0.99);
+            midCol = vec3(0.96, 0.68, 0.92);
+            botCol = vec3(0.99, 0.91, 0.96);
+            cloudShade = vec3(0.88, 0.76, 0.96);
+        } else if (biome >= 2.5 && biome < 3.5) { // Ch.4: Mint Lagoon Soda
+            topCol = vec3(0.08, 0.68, 0.88);
+            midCol = vec3(0.34, 0.92, 0.86);
+            botCol = vec3(0.86, 0.99, 0.95);
+            cloudShade = vec3(0.72, 0.94, 0.92);
+        } else if (biome >= 3.5 && biome < 4.5) { // Ch.5: Berry Starlight
+            topCol = vec3(0.32, 0.28, 0.84);
+            midCol = vec3(0.76, 0.44, 0.92);
+            botCol = vec3(1.00, 0.78, 0.88);
+            cloudShade = vec3(0.82, 0.72, 0.96);
+        } else if (biome >= 4.5) { // Ch.6: Rainbow Boss Sky Kingdom
+            topCol = vec3(0.18, 0.46, 0.98);
+            midCol = vec3(0.55, 0.72, 1.00);
+            botCol = vec3(1.00, 0.90, 0.76);
+            cloudShade = vec3(0.84, 0.84, 0.99);
+        }
+
+        float h = clamp(uv.y, 0.0, 1.0);
+        vec3 sky = (h < 0.52) ? mix(topCol, midCol, h / 0.52) : mix(midCol, botCol, (h - 0.52) / 0.48);
+
+        // Cheerful stylized cartoon sun + concentric pastel halo rings pulsing gently with the beat!
+        vec2 sunPos = vec2(0.78, 0.21);
+        vec2 sd = (uv - sunPos) * vec2(1.77, 1.0);
+        float sr = length(sd);
+        float sunCore = smoothstep(0.125 + beatP * 0.012, 0.112 + beatP * 0.012, sr);
+        float sunRing1 = smoothstep(0.195 + beatP * 0.018, 0.182 + beatP * 0.018, sr) * 0.32;
+        float sunRing2 = smoothstep(0.28 + beatP * 0.022, 0.265 + beatP * 0.022, sr) * 0.14;
+        sky = mix(sky, sunCol, clamp(sunRing1 + sunRing2, 0.0, 0.5));
+        sky = mix(sky, vec3(1.0, 0.99, 0.88), sunCore);
+
+        // Subtle sunlit sky diagonal candy rays
+        float rayAngle = atan(sd.y, sd.x) + t * 0.12;
+        float rays = smoothstep(0.55, 0.95, sin(rayAngle * 10.0)) * smoothstep(0.75, 0.12, sr) * 0.09;
+        sky += vec3(1.0, 0.98, 0.88) * rays;
+
+        // 2 Parallax layers of crisp stylized Nintendo fluffy clouds (white sunlit top + soft pastel shade!)
+        float cBack = cloud_layer(uv, 0.42, 3.2, 0.022, t, 1.7);
+        float mBack = smoothstep(0.015, -0.008, cBack);
+        vec3 colBack = mix(vec3(0.99, 0.99, 1.0), cloudShade, smoothstep(0.36, 0.48, uv.y) * 0.65);
+        sky = mix(sky, colBack, mBack * 0.88);
+
+        float cFront = cloud_layer(uv, 0.58, 2.3, 0.042, t, 5.3);
+        float mFront = smoothstep(0.014, -0.008, cFront);
+        vec3 colFront = mix(vec3(1.0, 1.0, 1.0), cloudShade, smoothstep(0.52, 0.65, uv.y) * 0.72);
+        sky = mix(sky, colFront, mFront * 0.96);
+
+        // Soft warm pastel horizon glow at bottom
+        sky = mix(sky, botCol, smoothstep(0.78, 1.0, h) * 0.55);
+        outColor = vec4(clamp(sky, 0.0, 1.0), 1.0);
+        return;
+    }
+
+    // === ORIGINAL CYBERPUNK NIGHT SKY (for Harbor / Shrine / Crypt cartridges) ===
     vec3 skyTop = uScene.ambientColor.rgb * 0.75;
     vec3 skyBot = uScene.fogColorAndDensity.rgb * 1.45;
     vec3 sky = mix(skyTop, skyBot, clamp(uv.y * 1.15, 0.0, 1.0));

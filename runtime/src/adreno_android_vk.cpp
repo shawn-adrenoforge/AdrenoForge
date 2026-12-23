@@ -1519,7 +1519,7 @@ struct ZeroCopyConsoleEngine {
                     world.hud_banner = npd.banner;
                     world.hud_banner_timer = npd.banner_timer;
                     if (npd.current_meta().has_boss && npd.boss_hp > 0) {
-                        world.boss_name = "NEON GUARDIAN // PHASE DASH CORE";
+                        world.boss_name = "KING GUMMY-BOT // CROWN CORE";
                         world.boss_hp = static_cast<float>(npd.boss_hp);
                         world.boss_max_hp = static_cast<float>(npd.boss_max_hp);
                     } else {
@@ -1556,6 +1556,16 @@ struct ZeroCopyConsoleEngine {
                 smooth_cam_x = npd.px;
                 smooth_cam_y = npd.py;
                 ubo.viewProj = Mat4::mul(proj_3d, Mat4::look_at(eye, tgt, {0, 1, 0}));
+                // Activate Nintendo Candy-Toon 3-Band Cel-Shading & Sunny Cumulus Sky!
+                float bp_t = std::exp(-npd.current_beat_phase() * 5.8f);
+                ubo.themeParams[0] = 3.0f;
+                ubo.themeParams[1] = static_cast<float>(npd.current_meta().biome);
+                ubo.themeParams[2] = bp_t;
+                ubo.themeParams[3] = 1.0f;
+                ubo.fogColorAndDensity[0] = 0.72f;
+                ubo.fogColorAndDensity[1] = 0.91f;
+                ubo.fogColorAndDensity[2] = 1.00f;
+                ubo.fogColorAndDensity[3] = 0.012f;
 
                 // Dynamic moving 64x64 tiled 3D point lights tracking hero core, gantries, moving hazards, rewards & Boss!
                 uint32_t li = 0;
@@ -1722,11 +1732,13 @@ struct ZeroCopyConsoleEngine {
                 vkCmdDrawIndexed(cmd, fx_ic, 1, 0, 0, 0);
             }
 
-            // 4. Depth-Tested 16k Compute Slanted Neon Rain Streaks
-            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_part);
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pl_part, 0, 1, &ds_ssbo, 0, nullptr);
-            vkCmdPushConstants(cmd, pl_part, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(draw_pc), &draw_pc);
-            vkCmdDraw(cmd, 6, active_parts, 0, 0);
+            // 4. Depth-Tested 16k Compute Slanted Neon Rain Streaks (disabled in sunny Candy-Toon sky mode!)
+            if (!is_npd) {
+                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_part);
+                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pl_part, 0, 1, &ds_ssbo, 0, nullptr);
+                vkCmdPushConstants(cmd, pl_part, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(draw_pc), &draw_pc);
+                vkCmdDraw(cmd, 6, active_parts, 0, 0);
+            }
 
             // 5. Official Dear ImGui v1.91.8 Live Vulkan 1.3 12-Engine Telemetry Overlay (toggle via [Select])
             if (imgui_ready && show_imgui) {

@@ -1013,7 +1013,7 @@ public:
         cam_chase_blend.update(chase_camera ? 1.0f : 0.0f, std::min(dt, 0.05f), 3.6f, 0.95f);
     }
 
-    // Build High-Poly CAD-Grade Cook-Torrance PBR 3D Cyber-Mecha Scene & Particles into Vulkan Buffers!
+    // Build Bright Nintendo Candy-Toon 3D World (Super Mario Wonder / Fall Guys / Kirby Style!)
     void build_3d_scene(std::vector<Vertex3D>& op_v, std::vector<uint32_t>& op_i,
                         std::vector<Vertex3D>& fx_v, std::vector<uint32_t>& fx_i,
                         const Physics3DWorld& phys, Vec3f& out_eye, Vec3f& out_tgt) const {
@@ -1022,399 +1022,418 @@ public:
 
         const auto& m = current_meta();
         const float bp = current_beat_phase();
-        const float beat_pulse = std::exp(-bp * 5.8f); // Sample-accurate audio kick throb!
+        const float beat_pulse = std::exp(-bp * 5.8f); // Sample-accurate musical kick bounce!
+        const float bp_glow = 0.70f + beat_pulse * 0.55f;
 
-        // Biome accent colors pulsing brightly with every kick drum!
-        const float bp_boost = 0.85f + beat_pulse * 0.55f;
-        Vec4f accent_em = {0.0f, 2.3f * bp_boost, 2.8f * bp_boost, 4.0f};
-        if (m.biome == 1) accent_em = {2.5f * bp_boost, 1.9f * bp_boost, 0.1f, 4.0f};
-        else if (m.biome == 3) accent_em = {2.7f * bp_boost, 0.22f * bp_boost, 1.5f * bp_boost, 4.0f};
-        else if (m.biome == 5) accent_em = {2.7f * bp_boost, 2.1f * bp_boost, 0.15f, 4.0f};
+        // === MACARON CANDY-TOON PALETTE (Clean Glossy Toy-Plastic & Satin Vinyl!) ===
+        const Vec4f cream_col  = {0.98f, 0.97f, 0.94f, 0.22f};
+        const Vec4f snow_col   = {1.00f, 1.00f, 1.00f, 0.30f};
+        const Vec4f sky_col    = {0.22f, 0.74f, 0.99f, 0.18f};
+        const Vec4f mint_col   = {0.20f, 0.90f, 0.72f, 0.18f};
+        const Vec4f mango_col  = {1.00f, 0.82f, 0.18f, 0.16f};
+        const Vec4f coral_col  = {1.00f, 0.34f, 0.48f, 0.18f};
+        const Vec4f peach_col  = {1.00f, 0.62f, 0.44f, 0.20f};
+        const Vec4f berry_col  = {0.68f, 0.42f, 0.99f, 0.18f};
+        const Vec4f indigo_col = {0.24f, 0.22f, 0.48f, 0.22f};
+        const Vec4f ink_col    = {0.10f, 0.10f, 0.22f, 0.14f};
 
-        const Vec4f titan_col  = {0.22f, 0.29f, 0.42f, 0.16f};
-        const Vec4f pearl_col  = {0.42f, 0.50f, 0.64f, 0.14f};
-        const Vec4f chrome_col = {0.78f, 0.86f, 0.96f, 0.08f};
-        const Vec4f carbon_col = {0.07f, 0.09f, 0.15f, 0.34f};
-        const Vec4f gunmet_col = {0.13f, 0.16f, 0.23f, 0.24f};
-        const Vec4f metal_mat  = {0.0f, 0.0f, 0.0f, 2.0f};
-        const Vec4f city_mat   = {0.0f, 0.0f, 0.0f, 4.0f};
-        const Vec4f cyan_em    = {0.0f, 2.5f, 3.0f, 4.0f};
-        const Vec4f crim_em    = {3.8f, 0.04f, 0.16f, 4.0f};
-        const Vec4f gold_em    = {2.9f, 2.1f, 0.04f, 4.0f};
-        const Vec4f orange_em  = {3.4f, 0.98f, 0.03f, 4.0f};
-        const Vec4f mag_em     = {3.1f, 0.12f, 1.5f, 4.0f};
-        const Vec4f violet_em  = {2.6f, 0.35f, 3.6f, 4.0f};
-        const Vec4f emer_em    = {0.08f, 3.1f, 1.55f, 4.0f};
+        // matType: 0=checkerboard skyway road, 2=candy toy with clean cartoon ink rim, 4=pastel background toy-town
+        const Vec4f toon_mat   = {0.0f, 0.0f, 0.0f, 2.0f};
+        const Vec4f town_mat   = {0.0f, 0.0f, 0.0f, 4.0f};
+        const Vec4f sky_em     = {0.15f * bp_glow, 0.85f * bp_glow, 1.20f * bp_glow, 2.0f};
+        const Vec4f gold_em    = {1.25f * bp_glow, 0.95f * bp_glow, 0.12f, 2.0f};
+        const Vec4f coral_em   = {1.35f * bp_glow, 0.22f, 0.38f, 2.0f};
+        const Vec4f mint_em    = {0.15f, 1.25f * bp_glow, 0.78f * bp_glow, 2.0f};
+        const Vec4f berry_em   = {0.95f * bp_glow, 0.35f, 1.35f * bp_glow, 2.0f};
+        const Vec4f orange_em  = {1.35f, 0.58f, 0.10f, 2.0f};
 
-        // 1. Sculpted Maglev Viaduct Highway Deck + Beveled Guardrails + Beat-Synced Induction Coils + Bridge Piers
-        mesh3d::push_obox(op_v, op_i, {px + 18.0f, -0.25f, 0.0f}, {56.0f, 0.25f, 3.25f}, {0,0,0},
-                          {0.03f, 0.05f, 0.10f, 0.10f}, {0,0,0, 0.0f});
-        mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f, -0.05f,  2.78f}, {56.0f, 0.19f, 0.34f}, 0.06f, {0,0,0}, gunmet_col, metal_mat);
-        mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f, -0.05f, -2.78f}, {56.0f, 0.19f, 0.34f}, 0.06f, {0,0,0}, gunmet_col, metal_mat);
-        mesh3d::push_obox(op_v, op_i, {px + 18.0f, -0.78f,  0.0f}, {56.0f, 0.28f, 1.65f}, {0,0,0}, carbon_col, metal_mat);
-        mesh3d::push_obox(op_v, op_i, {px + 18.0f, 0.07f,  2.42f}, {56.0f, 0.055f + beat_pulse * 0.015f, 0.09f}, {0,0,0}, {0.1f,0.92f,1.0f,0.1f}, accent_em);
-        mesh3d::push_obox(op_v, op_i, {px + 18.0f, 0.07f, -2.42f}, {56.0f, 0.055f + beat_pulse * 0.015f, 0.09f}, {0,0,0}, {0.1f,0.92f,1.0f,0.1f}, accent_em);
+        // Biome accent bumper color (varies cheerfully across the 6 chapters!)
+        Vec4f rail_col = coral_col;
+        Vec4f arch_col = sky_col;
+        if (m.biome == 1)      { rail_col = mango_col; arch_col = peach_col; }
+        else if (m.biome == 2) { rail_col = berry_col; arch_col = coral_col; }
+        else if (m.biome == 3) { rail_col = mint_col;  arch_col = sky_col; }
+        else if (m.biome == 4) { rail_col = coral_col; arch_col = berry_col; }
+        else if (m.biome == 5) { rail_col = mango_col; arch_col = berry_col; }
+
+        // 1. Glossy Cream-White Checkerboard Candy Skyway Deck + Rounded Coral/Mango Bumper Rails!
+        mesh3d::push_obox(op_v, op_i, {px + 18.0f, -0.26f, 0.0f}, {56.0f, 0.26f, 3.20f}, {0,0,0},
+                          {0.96f, 0.97f, 1.00f, 0.18f}, {0,0,0, 0.0f});
+        // Chunky rounded candy-colored side bumper rails + cream-white under-bridge fascia
+        mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f, -0.02f,  2.76f}, {56.0f, 0.22f, 0.34f}, 0.09f, {0,0,0}, rail_col, toon_mat);
+        mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f, -0.02f, -2.76f}, {56.0f, 0.22f, 0.34f}, 0.09f, {0,0,0}, rail_col, toon_mat);
+        mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f,  0.14f,  2.46f}, {56.0f, 0.06f + beat_pulse * 0.015f, 0.10f}, 0.025f, {0,0,0}, mango_col, gold_em);
+        mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f,  0.14f, -2.46f}, {56.0f, 0.06f + beat_pulse * 0.015f, 0.10f}, 0.025f, {0,0,0}, mango_col, gold_em);
+        mesh3d::push_obox(op_v, op_i, {px + 18.0f, -0.82f, 0.0f}, {56.0f, 0.32f, 2.15f}, {0,0,0}, sky_col, toon_mat);
+        // Cheerful mint-candy center track markers pulsing on every beat!
         float coil0 = std::floor(px / 4.0f) * 4.0f;
         for (float kx = coil0 - 12.0f; kx <= coil0 + 52.0f; kx += 4.0f) {
-            mesh3d::push_beveled_box(op_v, op_i, {kx, 0.02f, 0.0f}, {0.55f, 0.03f, 0.65f}, 0.015f, {0,0,0}, gunmet_col, metal_mat);
-            mesh3d::push_obox(op_v, op_i, {kx, 0.052f, 0.0f}, {0.18f, 0.01f, 0.42f}, {0,0,0}, {0.1f,0.9f,1.0f,0.1f},
-                              {accent_em.x * (0.45f + beat_pulse * 0.45f), accent_em.y * (0.45f + beat_pulse * 0.45f), accent_em.z * (0.45f + beat_pulse * 0.45f), 4.0f});
+            mesh3d::push_beveled_box(op_v, op_i, {kx, 0.02f, 0.0f}, {0.58f, 0.03f, 0.68f}, 0.02f, {0,0,0}, sky_col, toon_mat);
+            mesh3d::push_beveled_box(op_v, op_i, {kx, 0.055f, 0.0f}, {0.22f, 0.015f, 0.42f}, 0.01f, {0,0,0}, mint_col, mint_em);
         }
 
-        // 2. Sculpted Cyber-Truss Overhead Gantries + Viaduct Bridge Piers + Glowing-Window Stepped Megacity
+        // 2. Playful Candy Balloon Arches + Spinning Pinwheels + 3D Fluffy Cloud Islands + Pastel Toy-Town!
         float arch0 = std::floor(px / 15.0f) * 15.0f;
         for (float ax = arch0 - 15.0f; ax <= arch0 + 60.0f; ax += 15.0f) {
-            mesh3d::push_beveled_box(op_v, op_i, {ax, -9.5f, -2.1f}, {0.48f, 8.8f, 0.48f}, 0.10f, {0,0,0}, carbon_col, metal_mat);
-            mesh3d::push_beveled_box(op_v, op_i, {ax, -9.5f,  2.1f}, {0.48f, 8.8f, 0.48f}, 0.10f, {0,0,0}, carbon_col, metal_mat);
-            mesh3d::push_beveled_box(op_v, op_i, {ax, 3.05f, -3.15f}, {0.26f, 3.15f, 0.26f}, 0.06f, {0,0,0}, gunmet_col, metal_mat);
-            mesh3d::push_beveled_box(op_v, op_i, {ax, 3.05f,  3.15f}, {0.26f, 3.15f, 0.26f}, 0.06f, {0,0,0}, gunmet_col, metal_mat);
-            mesh3d::push_cylinder(op_v, op_i, {ax - 0.28f, 3.0f, -2.92f}, 0.06f, 0.06f, 3.0f, {0,0,0}, 8, chrome_col, metal_mat);
-            mesh3d::push_cylinder(op_v, op_i, {ax - 0.28f, 3.0f,  2.92f}, 0.06f, 0.06f, 3.0f, {0,0,0}, 8, chrome_col, metal_mat);
-            mesh3d::push_beveled_box(op_v, op_i, {ax, 5.45f, -2.55f}, {0.20f, 0.65f, 0.18f}, 0.04f, {-0.75f, 0, 0}, titan_col, metal_mat);
-            mesh3d::push_beveled_box(op_v, op_i, {ax, 5.45f,  2.55f}, {0.20f, 0.65f, 0.18f}, 0.04f, { 0.75f, 0, 0}, titan_col, metal_mat);
-            mesh3d::push_beveled_box(op_v, op_i, {ax, 6.18f,  0.0f}, {0.34f, 0.24f, 3.55f}, 0.06f, {0,0,0}, titan_col, metal_mat);
-            mesh3d::push_obox(op_v, op_i, {ax, 5.88f, 0.0f}, {0.09f + beat_pulse * 0.04f, 0.055f, 2.85f}, {0,0,0}, {0.1f,0.95f,1.0f,0.1f}, accent_em);
+            // Chunky pastel viaduct bridge piers
+            mesh3d::push_cylinder(op_v, op_i, {ax, -9.5f, -2.1f}, 0.46f, 0.46f, 8.8f, {0,0,0}, 10, cream_col, toon_mat);
+            mesh3d::push_cylinder(op_v, op_i, {ax, -9.5f,  2.1f}, 0.46f, 0.46f, 8.8f, {0,0,0}, 10, cream_col, toon_mat);
+            // Smooth candy-colored rounded arch posts + sunny-yellow accent collars
+            mesh3d::push_cylinder(op_v, op_i, {ax, 3.05f, -3.15f}, 0.26f, 0.26f, 3.10f, {0,0,0}, 12, arch_col, toon_mat);
+            mesh3d::push_cylinder(op_v, op_i, {ax, 3.05f,  3.15f}, 0.26f, 0.26f, 3.10f, {0,0,0}, 12, arch_col, toon_mat);
+            mesh3d::push_torus(op_v, op_i, {ax, 1.55f, -3.15f}, 0.30f, 0.07f, {0,0,0}, 14, 6, mango_col, toon_mat);
+            mesh3d::push_torus(op_v, op_i, {ax, 1.55f,  3.15f}, 0.30f, 0.07f, {0,0,0}, 14, 6, mango_col, toon_mat);
+            // Rounded overhead candy crossbar + cute bouncing balloon spheres at corners!
+            mesh3d::push_beveled_box(op_v, op_i, {ax, 6.18f, 0.0f}, {0.34f, 0.28f, 3.55f}, 0.12f, {0,0,0}, cream_col, toon_mat);
+            float pop_r = 0.42f + beat_pulse * 0.08f;
+            mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.45f, -3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 12, 7, coral_col, toon_mat);
+            mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.45f,  3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 12, 7, mango_col, toon_mat);
         }
-        float city0 = std::floor(px / 7.5f) * 7.5f;
-        for (float cx = city0 - 15.0f; cx <= city0 + 68.0f; cx += 7.5f) {
-            int idx = std::abs(static_cast<int>(std::round(cx / 7.5f)));
-            float top_y = (5.8f + 7.2f * std::fabs(std::sin(idx * 1.43f + 0.5f))) * (0.90f + beat_pulse * 0.14f);
-            float bot_y = -20.0f;
+
+        // Background Pastel Toy-Town Macaron Towers + 3D Floating Fluffy Cumulus Cloud Puffs!
+        const Vec4f town_cols[5] = {mint_col, peach_col, berry_col, sky_col, mango_col};
+        float city0 = std::floor(px / 9.0f) * 9.0f;
+        for (float cx = city0 - 18.0f; cx <= city0 + 72.0f; cx += 9.0f) {
+            int idx = std::abs(static_cast<int>(std::round(cx / 9.0f)));
+            float top_y = (4.8f + 5.8f * std::fabs(std::sin(idx * 1.43f + 0.6f))) * (0.94f + beat_pulse * 0.08f);
+            float bot_y = -18.0f;
             float hh = (top_y - bot_y) * 0.5f;
-            float zpos = -17.5f - static_cast<float>(idx % 3) * 3.2f;
-            float w = 1.65f + static_cast<float>(idx % 2) * 0.45f;
-            mesh3d::push_obox(op_v, op_i, {cx, bot_y + hh, zpos}, {w, hh, w}, {0,0,0},
-                              {0.05f, 0.07f, 0.14f, 0.32f}, city_mat);
-            float crown_h = 1.4f + static_cast<float>(idx % 3) * 0.65f;
-            mesh3d::push_beveled_box(op_v, op_i, {cx, top_y + crown_h * 0.5f, zpos}, {w * 0.66f, crown_h * 0.5f, w * 0.66f},
-                                     0.12f, {0,0,0}, gunmet_col, metal_mat);
-            mesh3d::push_obox(op_v, op_i, {cx, top_y + 0.06f, zpos}, {w + 0.06f, 0.10f + beat_pulse * 0.04f, w + 0.06f}, {0,0,0}, {0.15f,0.9f,1.0f,0.1f}, accent_em);
-            mesh3d::push_cylinder(op_v, op_i, {cx, top_y + crown_h + 1.3f, zpos}, 0.11f, 0.03f, 1.3f, {0,0,0}, 6, chrome_col, metal_mat);
+            float zpos = -16.5f - static_cast<float>(idx % 3) * 3.8f;
+            float w = 1.85f + static_cast<float>(idx % 2) * 0.45f;
+            Vec4f bcol = town_cols[idx % 5];
+            // Pastel toy-town tower shaft (matType=4 paints warm cream & sky cartoon windows!)
+            mesh3d::push_obox(op_v, op_i, {cx, bot_y + hh, zpos}, {w, hh, w}, {0,0,0}, bcol, town_mat);
+            // Cute rounded cream-white cupcake/dome roof + lollipop finial!
+            mesh3d::push_ellipsoid(op_v, op_i, {cx, top_y, zpos}, {w * 1.04f, 1.15f, w * 1.04f}, {0,0,0}, 14, 7, cream_col, town_mat);
+            mesh3d::push_ellipsoid(op_v, op_i, {cx, top_y + 1.45f, zpos}, {0.42f, 0.42f, 0.42f}, {0,0,0}, 10, 6,
+                                   town_cols[(idx + 2) % 5], town_mat);
+
+            // Chunky 3D Floating Fluffy White Cumulus Cloud Clusters bobbing happily in the sky!
             if ((idx % 2) == 0) {
-                mesh3d::push_ellipsoid(op_v, op_i, {cx, top_y + crown_h + 2.65f, zpos}, {0.16f + beat_pulse * 0.06f, 0.16f + beat_pulse * 0.06f, 0.16f}, {0,0,0}, 8, 5,
-                                       {1.0f, 0.1f, 0.2f, 0.1f}, crim_em);
+                float cl_x = cx + 3.8f;
+                float cl_y = 6.2f + static_cast<float>(idx % 3) * 1.6f + std::sin(elapsed * 1.2f + idx) * 0.35f;
+                float cl_z = -11.5f - static_cast<float>(idx % 2) * 3.0f;
+                mesh3d::push_ellipsoid(op_v, op_i, {cl_x,        cl_y,        cl_z}, {1.35f, 0.85f, 0.90f}, {0,0,0}, 12, 7, snow_col, town_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {cl_x - 1.05f, cl_y - 0.18f, cl_z}, {0.95f, 0.65f, 0.78f}, {0,0,0}, 10, 6, snow_col, town_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {cl_x + 1.05f, cl_y - 0.14f, cl_z}, {1.00f, 0.68f, 0.80f}, {0,0,0}, 10, 6, snow_col, town_mat);
             }
         }
 
-        // 3. High-Poly CAD-Grade Moving Obstacles, Rich 3D Shapes & 4 Collectible Reward Items!
+        // 3. Playful Nintendo Candy-Toon Moving Obstacles & 4 Juicy Reward Items!
         for (const auto& o : objects) {
             if (o.x < px - 14.0f || o.x > px + 52.0f) continue;
 
             if (o.type == NpdObjType::Spike || o.type == NpdObjType::SpikeTop || o.type == NpdObjType::HoverSpike) {
+                // Mario Bowser-Style Glossy Coral-Red Toy Spike on Sunny-Yellow & Indigo Striped Plinth!
                 bool top = (o.type == NpdObjType::SpikeTop);
                 float base_y = top ? (kTrackH + 0.45f) : 0.0f;
                 Vec3f flip_rot = top ? Vec3f{3.14159f, 0.0f, 0.0f} : Vec3f{0.0f, 0.0f, 0.0f};
                 float dir = top ? -1.0f : 1.0f;
-                // Rail-Sliding HoverSpike displays a glowing recessed horizontal guide rail + sliding chrome carriage!
                 if (o.type == NpdObjType::HoverSpike) {
-                    mesh3d::push_beveled_box(op_v, op_i, {o.base_x, 0.04f, 0.0f}, {o.amp + 0.72f, 0.04f, 0.52f}, 0.015f, {0,0,0}, carbon_col, metal_mat);
-                    mesh3d::push_obox(op_v, op_i, {o.base_x, 0.085f,  0.44f}, {o.amp + 0.65f, 0.02f, 0.04f}, {0,0,0}, {1,0.4,0.1,0.1f}, orange_em);
-                    mesh3d::push_obox(op_v, op_i, {o.base_x, 0.085f, -0.44f}, {o.amp + 0.65f, 0.02f, 0.04f}, {0,0,0}, {1,0.4,0.1,0.1f}, orange_em);
+                    // Crisp cream-and-tangerine cartoon toy slider rail!
+                    mesh3d::push_beveled_box(op_v, op_i, {o.base_x, 0.05f, 0.0f}, {o.amp + 0.74f, 0.05f, 0.54f}, 0.025f, {0,0,0}, cream_col, toon_mat);
+                    mesh3d::push_beveled_box(op_v, op_i, {o.base_x, 0.10f,  0.42f}, {o.amp + 0.66f, 0.03f, 0.06f}, 0.015f, {0,0,0}, peach_col, orange_em);
+                    mesh3d::push_beveled_box(op_v, op_i, {o.base_x, 0.10f, -0.42f}, {o.amp + 0.66f, 0.03f, 0.06f}, 0.015f, {0,0,0}, peach_col, orange_em);
                 }
-                static constexpr float base_r[8] = {0.56f, 0.52f, 0.42f, 0.48f, 0.36f, 0.43f, 0.30f, 0.26f};
-                static constexpr float base_y_p[8] = {0.00f, 0.10f, 0.14f, 0.20f, 0.24f, 0.30f, 0.34f, 0.40f};
-                mesh3d::push_lathe(op_v, op_i, {o.x, base_y, 0.0f}, base_r, base_y_p, 8, flip_rot, 12, gunmet_col, metal_mat);
-                for (int c = 0; c < 4; ++c) {
-                    float ca = static_cast<float>(c) * 1.5708f + 0.7854f;
-                    mesh3d::push_beveled_box(op_v, op_i, {o.x + std::cos(ca) * 0.42f, base_y + dir * 0.16f, std::sin(ca) * 0.42f},
-                                             {0.10f, 0.15f, 0.08f}, 0.025f, {0.0f, -ca, dir * 0.32f}, chrome_col, metal_mat);
-                }
-                mesh3d::push_torus(op_v, op_i, {o.x, base_y + dir * 0.41f, 0.0f}, 0.31f, 0.055f, flip_rot, 18, 8,
-                                   {0.98f, 0.76f, 0.05f, 0.14f}, (o.type == NpdObjType::HoverSpike) ? orange_em : gold_em);
-                static constexpr float lance_r[5] = {0.16f, 0.27f, 0.21f, 0.10f, 0.006f};
-                static constexpr float lance_y[5] = {0.38f, 0.52f, 0.80f, 1.18f, 1.48f};
+                static constexpr float base_r[5] = {0.56f, 0.54f, 0.45f, 0.44f, 0.34f};
+                static constexpr float base_y_p[5] = {0.00f, 0.14f, 0.22f, 0.34f, 0.40f};
+                mesh3d::push_lathe(op_v, op_i, {o.x, base_y, 0.0f}, base_r, base_y_p, 5, flip_rot, 14, indigo_col, toon_mat);
+                mesh3d::push_torus(op_v, op_i, {o.x, base_y + dir * 0.38f, 0.0f}, 0.38f, 0.09f, flip_rot, 18, 8, mango_col, toon_mat);
+                // Glossy rounded-tip candy-coral cartoon spike cone!
+                static constexpr float lance_r[5] = {0.32f, 0.29f, 0.20f, 0.09f, 0.012f};
+                static constexpr float lance_y[5] = {0.38f, 0.56f, 0.90f, 1.24f, 1.46f};
                 mesh3d::push_lathe(op_v, op_i, {o.x, base_y, 0.0f}, lance_r, lance_y, 5,
-                                   {flip_rot.x, elapsed * 1.8f, 0.0f}, 6, {0.92f, 0.02f, 0.10f, 0.08f}, crim_em, true);
-                mesh3d::push_cylinder(fx_v, fx_i, {o.x, base_y + dir * 0.94f, 0.0f}, top ? 0.03f : 0.31f, top ? 0.31f : 0.03f, 0.50f,
-                                      {0, -elapsed * 2.2f, 0}, 8, {1.0f, 0.06f, 0.16f, 0.24f}, crim_em);
+                                   {flip_rot.x, elapsed * 1.4f, 0.0f}, 14, coral_col, coral_em);
             } else if (o.type == NpdObjType::Crusher) {
-                // Beat-Synced Hydraulic Crusher Pillar suspended from overhead gantry!
+                // Cute Mario Thwomp-Style Beat-Synced Candy Stamper with Angry Cartoon Eyes!
                 float head_bot = o.y;
-                float head_h = 0.85f;
+                float head_h = 0.96f;
                 float shaft_top = 6.10f;
                 float shaft_mid = (head_bot + head_h + shaft_top) * 0.5f;
                 float shaft_hh = std::max(0.15f, (shaft_top - (head_bot + head_h)) * 0.5f);
-                // Telescoping chrome hydraulic piston rod
-                mesh3d::push_cylinder(op_v, op_i, {o.x, shaft_mid, 0.0f}, 0.22f, 0.22f, shaft_hh, {0,0,0}, 12, chrome_col, metal_mat);
-                mesh3d::push_cylinder(op_v, op_i, {o.x, shaft_top - 0.35f, 0.0f}, 0.38f, 0.38f, 0.35f, {0,0,0}, 12, gunmet_col, metal_mat);
-                // Heavy chamfered industrial crusher hammer block + glowing crimson impact face!
-                mesh3d::push_beveled_box(op_v, op_i, {o.x, head_bot + head_h * 0.5f, 0.0f}, {o.w * 0.5f, head_h * 0.5f, 1.05f}, 0.10f, {0,0,0}, pearl_col, metal_mat);
-                mesh3d::push_obox(op_v, op_i, {o.x, head_bot + 0.06f, 0.0f}, {o.w * 0.46f, 0.06f, 0.95f}, {0,0,0}, {1.0f, 0.06f, 0.16f, 0.08f}, crim_em);
-                mesh3d::push_obox(op_v, op_i, {o.x, head_bot + head_h * 0.5f,  1.06f}, {o.w * 0.42f, 0.08f, 0.025f}, {0,0,0}, {1.0f,0.78f,0.05f,0.1f}, gold_em);
-                // Floor crimson warning reticle beneath crusher
-                mesh3d::push_obox(fx_v, fx_i, {o.x, 0.04f, 0.0f}, {o.w * 0.50f, 0.02f, 1.0f}, {0,0,0}, {1.0f, 0.06f, 0.16f, 0.32f + beat_pulse * 0.25f}, crim_em);
+                mesh3d::push_cylinder(op_v, op_i, {o.x, shaft_mid, 0.0f}, 0.22f, 0.22f, shaft_hh, {0,0,0}, 12, cream_col, toon_mat);
+                mesh3d::push_torus(op_v, op_i, {o.x, head_bot + head_h + 0.08f, 0.0f}, 0.32f, 0.08f, {0,0,0}, 14, 6, mango_col, toon_mat);
+                // Chunky lavender-indigo rounded stamper block + coral impact plate + cute angry cartoon eyes!
+                mesh3d::push_beveled_box(op_v, op_i, {o.x, head_bot + head_h * 0.5f, 0.0f}, {o.w * 0.5f, head_h * 0.5f, 1.02f}, 0.16f, {0,0,0}, indigo_col, toon_mat);
+                mesh3d::push_beveled_box(op_v, op_i, {o.x, head_bot + 0.08f, 0.0f}, {o.w * 0.46f, 0.08f, 0.94f}, 0.04f, {0,0,0}, coral_col, coral_em);
+                // Angry glowing yellow cartoon eyes on both front (+Z side cam) and left (-X chase cam) faces!
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x - 0.28f, head_bot + 0.54f, 1.02f}, {0.16f, 0.18f, 0.06f}, {0,0,0}, 10, 6, mango_col, gold_em);
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x + 0.28f, head_bot + 0.54f, 1.02f}, {0.16f, 0.18f, 0.06f}, {0,0,0}, 10, 6, mango_col, gold_em);
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x - o.w * 0.5f, head_bot + 0.54f, -0.28f}, {0.06f, 0.18f, 0.16f}, {0,0,0}, 10, 6, mango_col, gold_em);
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x - o.w * 0.5f, head_bot + 0.54f,  0.28f}, {0.06f, 0.18f, 0.16f}, {0,0,0}, 10, 6, mango_col, gold_em);
+                // Cute coral floor landing shadow pad
+                mesh3d::push_obox(fx_v, fx_i, {o.x, 0.04f, 0.0f}, {o.w * 0.50f, 0.02f, 1.0f}, {0,0,0}, {1.0f, 0.34f, 0.48f, 0.36f + beat_pulse * 0.20f}, coral_em);
             } else if (o.type == NpdObjType::Pendulum) {
-                // Swinging Plasma Mace Pendulum: gantry pivot + chrome arm + spiked crimson plasma sphere!
+                // Kirby/Mario Gordo-Style Swinging Toy Spike-Ball Pendulum!
                 float dx = o.x - o.base_x;
                 float dy = o.base_y - o.y;
                 float ang = std::atan2(dx, dy);
                 float len = std::hypot(dx, dy);
-                mesh3d::push_beveled_box(op_v, op_i, {o.base_x, o.base_y, 0.0f}, {0.36f, 0.22f, 0.45f}, 0.05f, {0,0,0}, gunmet_col, metal_mat);
-                mesh3d::push_cylinder(op_v, op_i, {o.base_x + dx * 0.5f, o.base_y - dy * 0.5f, 0.0f}, 0.08f, 0.10f, len * 0.5f,
-                                      {0, 0, ang}, 10, chrome_col, metal_mat);
-                // Heavy armored spiked plasma mace head!
-                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.58f, 0.58f, 0.58f}, {0,0,0}, 16, 10, gunmet_col, metal_mat);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.66f, 0.075f, {elapsed * 3.0f, elapsed * 2.2f, ang}, 20, 8, {1,0.08f,0.18f,0.08f}, crim_em);
+                mesh3d::push_ellipsoid(op_v, op_i, {o.base_x, o.base_y, 0.0f}, {0.38f, 0.32f, 0.38f}, {0,0,0}, 12, 7, mango_col, toon_mat);
+                mesh3d::push_cylinder(op_v, op_i, {o.base_x + dx * 0.5f, o.base_y - dy * 0.5f, 0.0f}, 0.09f, 0.11f, len * 0.5f,
+                                      {0, 0, ang}, 10, cream_col, toon_mat);
+                // Plump dark-indigo Gordo ball with glossy sunny-yellow & coral cartoon spikes + big eyes!
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.60f, 0.60f, 0.60f}, {0,0,0}, 16, 10, indigo_col, toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x - 0.16f, o.y + 0.10f, 0.56f}, {0.11f, 0.15f, 0.07f}, {0,0,0}, 10, 6, snow_col, toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x + 0.16f, o.y + 0.10f, 0.56f}, {0.11f, 0.15f, 0.07f}, {0,0,0}, 10, 6, snow_col, toon_mat);
                 for (int sp = 0; sp < 6; ++sp) {
-                    float sa = static_cast<float>(sp) * 1.0472f + elapsed * 2.5f;
+                    float sa = static_cast<float>(sp) * 1.0472f + elapsed * 2.2f;
                     mesh3d::push_cylinder(op_v, op_i, {o.x + std::cos(sa) * 0.68f, o.y + std::sin(sa) * 0.68f, 0.0f},
-                                          0.14f, 0.01f, 0.26f, {0, 0, sa - 1.5708f}, 6, {0.95f,0.05f,0.15f,0.1f}, crim_em);
+                                          0.16f, 0.015f, 0.28f, {0, 0, sa - 1.5708f}, 8, (sp & 1) ? mango_col : coral_col, toon_mat);
                 }
             } else if (o.type == NpdObjType::PatrolDrone) {
-                // Hovering Winged Security Interceptor Drone: sleek curved hull + swept razor wings + twin crimson optic scanners!
-                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.68f, 0.28f, 0.42f}, {0,0,0}, 14, 8, gunmet_col, metal_mat);
-                mesh3d::push_wing_foil(op_v, op_i, {o.x, o.y + 0.02f,  0.34f}, 0.62f, 0.18f,  0.76f, 0.22f, 0.07f, {0,0,0}, pearl_col, metal_mat);
-                mesh3d::push_wing_foil(op_v, op_i, {o.x, o.y + 0.02f, -0.34f}, 0.62f, 0.18f, -0.76f, 0.22f, 0.07f, {0,0,0}, pearl_col, metal_mat);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y + 0.34f, 0.0f}, 0.48f, 0.035f, {0.0f, elapsed * 9.0f, 0.0f}, 18, 6, chrome_col, orange_em);
-                // Twin glowing crimson forward scanner eyes
-                mesh3d::push_ellipsoid(op_v, op_i, {o.x - 0.56f, o.y - 0.02f,  0.16f}, {0.14f, 0.10f, 0.10f}, {0,0,0}, 10, 6, {1,0.05f,0.15f,0.05f}, crim_em);
-                mesh3d::push_ellipsoid(op_v, op_i, {o.x - 0.56f, o.y - 0.02f, -0.16f}, {0.14f, 0.10f, 0.10f}, {0,0,0}, 10, 6, {1,0.05f,0.15f,0.05f}, crim_em);
+                // Cute Chubby Bumble-Bot Toy Drone with flapping cream candy wings & big expressive eyes!
+                float flap = std::sin(elapsed * 18.0f + o.phase) * 0.42f;
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.62f, 0.42f, 0.46f}, {0,0,0}, 16, 10, mango_col, toon_mat);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.44f, 0.09f, {0, 0, 1.5708f}, 18, 8, indigo_col, toon_mat);
+                // Flapping white candy wings
+                mesh3d::push_wing_foil(op_v, op_i, {o.x, o.y + 0.22f,  0.32f}, 0.52f, 0.22f,  0.72f, 0.15f, 0.07f, { flap, 0, 0}, snow_col, toon_mat);
+                mesh3d::push_wing_foil(op_v, op_i, {o.x, o.y + 0.22f, -0.32f}, 0.52f, 0.22f, -0.72f, 0.15f, 0.07f, {-flap, 0, 0}, snow_col, toon_mat);
+                // Big glossy cartoon eyes facing left toward the player
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x - 0.52f, o.y + 0.06f,  0.18f}, {0.14f, 0.15f, 0.12f}, {0,0,0}, 10, 6, coral_col, coral_em);
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x - 0.52f, o.y + 0.06f, -0.18f}, {0.14f, 0.15f, 0.12f}, {0,0,0}, 10, 6, coral_col, coral_em);
             } else if (o.type == NpdObjType::Block || o.type == NpdObjType::MovingBlock) {
+                // Chunky Marshmallow & Mint-Candy Elevated Platform (Mario Wonder floating block!)
                 float cx = o.x + o.w * 0.5f;
                 bool moving = (o.type == NpdObjType::MovingBlock);
-                mesh3d::push_beveled_box(op_v, op_i, {cx, o.y + o.h * 0.5f, 0.0f}, {o.w * 0.5f, o.h * 0.5f, 0.94f}, 0.09f, {0,0,0},
-                                         moving ? titan_col : carbon_col, metal_mat);
-                mesh3d::push_beveled_box(op_v, op_i, {cx, o.y + o.h - 0.07f, 0.0f}, {o.w * 0.51f, 0.08f, 1.02f}, 0.03f, {0,0,0}, pearl_col, metal_mat);
-                Vec4f edge_em = moving ? gold_em : cyan_em;
-                mesh3d::push_obox(op_v, op_i, {cx, o.y + o.h - 0.04f,  1.03f}, {o.w * 0.49f, 0.035f, 0.03f}, {0,0,0}, {0,0.96f,1,0.08f}, edge_em);
-                mesh3d::push_obox(op_v, op_i, {cx, o.y + o.h - 0.04f, -1.03f}, {o.w * 0.49f, 0.035f, 0.03f}, {0,0,0}, {0,0.96f,1,0.08f}, edge_em);
+                mesh3d::push_beveled_box(op_v, op_i, {cx, o.y + o.h * 0.5f, 0.0f}, {o.w * 0.5f, o.h * 0.5f, 0.96f}, 0.14f, {0,0,0},
+                                         moving ? peach_col : sky_col, toon_mat);
+                // Cream-white frosting top slab with mint/yellow trim!
+                mesh3d::push_beveled_box(op_v, op_i, {cx, o.y + o.h - 0.07f, 0.0f}, {o.w * 0.52f, 0.11f, 1.04f}, 0.05f, {0,0,0},
+                                         moving ? mango_col : mint_col, toon_mat);
                 if (moving) {
-                    // Underside dual repulsor lift thruster rings!
-                    mesh3d::push_torus(op_v, op_i, {o.x + 1.0f, o.y - 0.08f, 0.0f}, 0.42f, 0.06f, {0,0,0}, 16, 6, chrome_col, cyan_em);
-                    mesh3d::push_torus(op_v, op_i, {o.x + o.w - 1.0f, o.y - 0.08f, 0.0f}, 0.42f, 0.06f, {0,0,0}, 16, 6, chrome_col, cyan_em);
+                    mesh3d::push_torus(op_v, op_i, {o.x + 1.0f, o.y - 0.08f, 0.0f}, 0.42f, 0.075f, {0,0,0}, 16, 6, cream_col, gold_em);
+                    mesh3d::push_torus(op_v, op_i, {o.x + o.w - 1.0f, o.y - 0.08f, 0.0f}, 0.42f, 0.075f, {0,0,0}, 16, 6, cream_col, gold_em);
                 } else {
-                    int ribs = std::max(2, static_cast<int>(o.w / 1.4f));
-                    for (int r = 0; r <= ribs; ++r) {
-                        float rx = o.x + 0.35f + (o.w - 0.70f) * (static_cast<float>(r) / static_cast<float>(ribs));
-                        mesh3d::push_beveled_box(op_v, op_i, {rx, o.y + o.h * 0.48f,  0.96f}, {0.09f, o.h * 0.42f, 0.07f}, 0.02f, {0,0,0}, titan_col, metal_mat);
-                        mesh3d::push_beveled_box(op_v, op_i, {rx, o.y + o.h * 0.48f, -0.96f}, {0.09f, o.h * 0.42f, 0.07f}, 0.02f, {0,0,0}, titan_col, metal_mat);
+                    int studs = std::max(2, static_cast<int>(o.w / 1.4f));
+                    for (int r = 0; r <= studs; ++r) {
+                        float rx = o.x + 0.45f + (o.w - 0.90f) * (static_cast<float>(r) / static_cast<float>(studs));
+                        mesh3d::push_ellipsoid(op_v, op_i, {rx, o.y + o.h * 0.45f, 0.96f}, {0.14f, 0.14f, 0.08f}, {0,0,0}, 10, 6, cream_col, toon_mat);
                     }
                 }
             } else if (o.type == NpdObjType::Pad || o.type == NpdObjType::SuperPad) {
-                float piston_y = 0.26f + beat_pulse * 0.12f;
+                // Mario/Sonic Springboard Mushroom-Bumper Catapult with 4 glossy springs!
+                float piston_y = 0.28f + beat_pulse * 0.14f;
                 if (jolt_piston_body != 0xFFFFFFFFu) {
                     piston_y += std::clamp(phys.get_body_position(jolt_piston_body).y - 0.35f, -0.14f, 0.26f);
                 }
-                Vec4f pem = (o.type == NpdObjType::SuperPad) ? cyan_em : gold_em;
-                mesh3d::push_beveled_box(op_v, op_i, {o.x, 0.09f, 0.0f}, {0.82f, 0.09f, 0.76f}, 0.04f, {0,0,0}, gunmet_col, metal_mat);
-                const float sx[4] = {-0.52f, 0.52f, -0.52f, 0.52f};
-                const float sz[4] = {-0.46f, -0.46f, 0.46f, 0.46f};
-                for (int k = 0; k < 4; ++k) {
-                    mesh3d::push_cylinder(op_v, op_i, {o.x + sx[k], piston_y * 0.5f, sz[k]}, 0.055f, 0.055f, piston_y * 0.5f,
-                                          {0,0,0}, 8, chrome_col, metal_mat);
-                }
-                mesh3d::push_beveled_box(op_v, op_i, {o.x, piston_y, 0.0f}, {0.66f, 0.065f, 0.60f}, 0.025f, {0,0,0}, titan_col, metal_mat);
-                mesh3d::push_torus(op_v, op_i, {o.x, piston_y + 0.075f, 0.0f}, 0.44f, 0.055f, {0,0,0}, 20, 8, {1.0f, 0.85f, 0.12f, 0.10f}, pem);
+                Vec4f pad_c = (o.type == NpdObjType::SuperPad) ? mint_col : mango_col;
+                Vec4f pad_e = (o.type == NpdObjType::SuperPad) ? mint_em : gold_em;
+                mesh3d::push_beveled_box(op_v, op_i, {o.x, 0.10f, 0.0f}, {0.82f, 0.10f, 0.78f}, 0.05f, {0,0,0}, cream_col, toon_mat);
+                mesh3d::push_torus(op_v, op_i, {o.x, piston_y * 0.45f, 0.0f}, 0.48f, 0.07f, {0,0,0}, 18, 6, coral_col, toon_mat);
+                mesh3d::push_beveled_box(op_v, op_i, {o.x, piston_y, 0.0f}, {0.72f, 0.09f, 0.66f}, 0.045f, {0,0,0}, pad_c, pad_e);
+                mesh3d::push_torus(op_v, op_i, {o.x, piston_y + 0.09f, 0.0f}, 0.44f, 0.055f, {0,0,0}, 18, 6, snow_col, pad_e);
             } else if (o.type == NpdObjType::Orb && !o.flag) {
-                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.26f, 0.26f, 0.26f}, {0,0,0}, 14, 8, {1.0f, 0.90f, 0.25f, 0.06f}, gold_em);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.52f, 0.055f, {elapsed * 2.8f, elapsed * 3.4f, 0.0f}, 22, 8, chrome_col, metal_mat);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.68f, 0.050f, {-elapsed * 2.2f, 1.1f, elapsed * 2.6f}, 24, 8, {1.0f, 0.82f, 0.1f, 0.10f}, gold_em);
+                // Glossy Sunny-Gold Toy Bounce Ring!
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.28f, 0.28f, 0.28f}, {0,0,0}, 14, 8, mango_col, gold_em);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.56f, 0.065f, {elapsed * 2.8f, elapsed * 3.4f, 0.0f}, 20, 8, snow_col, toon_mat);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.70f, 0.055f, {-elapsed * 2.2f, 1.1f, elapsed * 2.6f}, 22, 8, mango_col, gold_em);
             } else if (o.type == NpdObjType::Barrier || o.type == NpdObjType::BossNode) {
-                Vec4f bem = (o.type == NpdObjType::BossNode) ? crim_em : orange_em;
+                // Breakable Candy-Glass Wafer Shield Wall between striped toy pillars!
+                Vec4f bem = (o.type == NpdObjType::BossNode) ? coral_em : orange_em;
                 for (float pz : {-1.25f, 1.25f}) {
-                    mesh3d::push_beveled_box(op_v, op_i, {o.x, o.y + o.h * 0.5f, pz}, {0.20f, o.h * 0.5f, 0.20f}, 0.05f, {0,0,0}, gunmet_col, metal_mat);
-                    mesh3d::push_torus(op_v, op_i, {o.x, o.y + o.h * 0.25f, pz}, 0.26f, 0.045f, {0,0,0}, 14, 6, chrome_col, bem);
-                    mesh3d::push_torus(op_v, op_i, {o.x, o.y + o.h * 0.75f, pz}, 0.26f, 0.045f, {0,0,0}, 14, 6, chrome_col, bem);
+                    mesh3d::push_cylinder(op_v, op_i, {o.x, o.y + o.h * 0.5f, pz}, 0.20f, 0.20f, o.h * 0.5f, {0,0,0}, 12, cream_col, toon_mat);
+                    mesh3d::push_torus(op_v, op_i, {o.x, o.y + o.h * 0.30f, pz}, 0.25f, 0.06f, {0,0,0}, 14, 6, peach_col, bem);
+                    mesh3d::push_torus(op_v, op_i, {o.x, o.y + o.h * 0.70f, pz}, 0.25f, 0.06f, {0,0,0}, 14, 6, peach_col, bem);
                 }
                 if (!o.flag) {
-                    mesh3d::push_obox(fx_v, fx_i, {o.x, o.y + o.h * 0.5f, 0.0f}, {0.06f, o.h * 0.48f, 1.08f}, {0,0,0}, {1.0f, 0.48f, 0.06f, 0.48f}, bem);
-                    for (int sb = 0; sb < 3; ++sb) {
-                        float sy = o.y + o.h * (0.22f + sb * 0.28f);
-                        mesh3d::push_cylinder(op_v, op_i, {o.x, sy, 0.0f}, 0.04f, 0.04f, 1.08f, {1.5708f, 0, 0}, 8, {1.0f, 0.7f, 0.1f, 0.1f}, bem);
-                    }
+                    mesh3d::push_obox(fx_v, fx_i, {o.x, o.y + o.h * 0.5f, 0.0f}, {0.07f, o.h * 0.48f, 1.08f}, {0,0,0}, {1.0f, 0.62f, 0.18f, 0.52f}, bem);
                 }
             } else if (o.type == NpdObjType::Crystal && !o.flag) {
-                // Reward 1: Faceted Cyan Pulse Crystal Octahedron Gem!
-                float bob = std::sin(elapsed * 5.2f + o.phase) * 0.10f;
-                static constexpr float cry_r[3] = {0.005f, 0.21f, 0.005f};
-                static constexpr float cry_y[3] = {-0.30f, 0.00f, 0.30f};
+                // Reward 1: Sparkling Glossy Sky-Mint Candy Gem!
+                float bob = std::sin(elapsed * 5.2f + o.phase) * 0.11f;
+                static constexpr float cry_r[3] = {0.005f, 0.23f, 0.005f};
+                static constexpr float cry_y[3] = {-0.32f, 0.00f, 0.32f};
                 mesh3d::push_lathe(op_v, op_i, {o.x, o.y + bob, 0.0f}, cry_r, cry_y, 3,
-                                   {0.0f, elapsed * 4.2f + o.phase, 0.0f}, 4, {0.15f, 0.96f, 1.0f, 0.06f}, cyan_em, true);
+                                   {0.0f, elapsed * 4.2f + o.phase, 0.0f}, 6, sky_col, sky_em, true);
             } else if (o.type == NpdObjType::Shard && !o.flag) {
-                // Reward 2: Faceted Cut-Diamond Gold Beat Shard + Spinning Orbit Halo!
+                // Reward 2: Giant Glossy Mario-Gold Star Coin Shard + White-Gold Halo!
                 float bob = std::sin(elapsed * 5.0f + o.x) * 0.16f;
-                static constexpr float gem_r[4] = {0.005f, 0.32f, 0.22f, 0.005f};
-                static constexpr float gem_y[4] = {-0.46f, 0.02f, 0.22f, 0.46f};
+                static constexpr float gem_r[4] = {0.005f, 0.36f, 0.24f, 0.005f};
+                static constexpr float gem_y[4] = {-0.48f, 0.02f, 0.24f, 0.48f};
                 mesh3d::push_lathe(op_v, op_i, {o.x, o.y + bob, 0.0f}, gem_r, gem_y, 4,
-                                   {0.25f, elapsed * 3.6f, 0.0f}, 6, {1.0f, 0.88f, 0.18f, 0.06f}, gold_em, true);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.50f, 0.032f, {1.2f, elapsed * 2.8f, 0.4f}, 20, 6, chrome_col, gold_em);
+                                   {0.25f, elapsed * 3.6f, 0.0f}, 6, mango_col, gold_em, true);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.54f, 0.042f, {1.2f, elapsed * 2.8f, 0.4f}, 20, 6, snow_col, gold_em);
             } else if (o.type == NpdObjType::ShieldPickup && !o.flag) {
-                // Reward 3: Emerald Aegis Shield Core Capsule (emerald orb + dual counter-rotating shield rings!)
+                // Reward 3: Fresh Mint Candy Bubble Shield Core!
                 float bob = std::sin(elapsed * 4.6f + o.x) * 0.15f;
-                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y + bob, 0.0f}, {0.26f, 0.26f, 0.26f}, {0,0,0}, 14, 8, {0.12f, 0.98f, 0.58f, 0.06f}, emer_em);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.46f, 0.042f, {elapsed * 3.2f, elapsed * 2.0f, 0.0f}, 20, 6, chrome_col, emer_em);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.56f, 0.032f, {-elapsed * 2.4f, 1.57f, elapsed * 2.8f}, 20, 6, pearl_col, metal_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y + bob, 0.0f}, {0.28f, 0.28f, 0.28f}, {0,0,0}, 14, 8, mint_col, mint_em);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.48f, 0.052f, {elapsed * 3.2f, elapsed * 2.0f, 0.0f}, 20, 6, snow_col, mint_em);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.58f, 0.036f, {-elapsed * 2.4f, 1.57f, elapsed * 2.8f}, 20, 6, mint_col, toon_mat);
             } else if (o.type == NpdObjType::MagnetPickup && !o.flag) {
-                // Reward 4: Violet-Gold Hyper-Magnet Overdrive Core (star-faceted core + dual violet/gold halos!)
+                // Reward 4: Berry-Gold Star Magnet Core!
                 float bob = std::sin(elapsed * 5.2f + o.x) * 0.15f;
-                static constexpr float mag_r[4] = {0.01f, 0.30f, 0.18f, 0.01f};
-                static constexpr float mag_y[4] = {-0.38f, 0.00f, 0.24f, 0.38f};
-                mesh3d::push_lathe(op_v, op_i, {o.x, o.y + bob, 0.0f}, mag_r, mag_y, 4, {0.3f, elapsed * 4.5f, 0.0f}, 5, {0.88f, 0.22f, 1.0f, 0.06f}, violet_em, true);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.48f, 0.042f, {elapsed * 3.5f, 0.4f, elapsed * 2.1f}, 20, 6, {1.0f, 0.85f, 0.12f, 0.08f}, gold_em);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.58f, 0.030f, {-elapsed * 2.8f, 1.4f, 0.0f}, 20, 6, {0.88f, 0.22f, 1.0f, 0.08f}, violet_em);
+                static constexpr float mag_r[4] = {0.01f, 0.32f, 0.19f, 0.01f};
+                static constexpr float mag_y[4] = {-0.40f, 0.00f, 0.24f, 0.40f};
+                mesh3d::push_lathe(op_v, op_i, {o.x, o.y + bob, 0.0f}, mag_r, mag_y, 4, {0.3f, elapsed * 4.5f, 0.0f}, 5, berry_col, berry_em, true);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.50f, 0.048f, {elapsed * 3.5f, 0.4f, elapsed * 2.1f}, 20, 6, mango_col, gold_em);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.60f, 0.036f, {-elapsed * 2.8f, 1.4f, 0.0f}, 20, 6, coral_col, coral_em);
             } else if (o.type == NpdObjType::Saw) {
+                // Chunky Cartoon Pinwheel Buzz-Saw (Cream + Coral + Mango!)
                 float anchor_y = o.flag ? (kTrackH + 0.5f) : 0.0f;
-                mesh3d::push_cylinder(op_v, op_i, {o.x, (anchor_y + o.y) * 0.5f, -0.34f}, 0.11f, 0.11f, std::fabs(o.y - anchor_y) * 0.5f,
-                                      {0,0,0}, 10, chrome_col, metal_mat);
-                mesh3d::push_beveled_box(op_v, op_i, {o.x, anchor_y, -0.34f}, {0.36f, 0.14f, 0.30f}, 0.04f, {0,0,0}, gunmet_col, metal_mat);
-                mesh3d::push_cylinder(op_v, op_i, {o.x, o.y, 0.0f}, 0.46f, 0.46f, 0.16f, {1.5708f, 0.0f, -elapsed * 8.5f}, 16, gunmet_col, metal_mat);
-                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.22f, 0.22f, 0.22f}, {0,0,0}, 12, 6, {1.0f, 0.1f, 0.2f, 0.1f}, crim_em);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.66f, 0.095f, {1.5708f, 0.0f, 0.0f}, 22, 8, pearl_col, metal_mat);
-                for (int t = 0; t < 12; ++t) {
-                    float a = static_cast<float>(t) * (6.28318f / 12.0f) - elapsed * 8.5f;
+                mesh3d::push_cylinder(op_v, op_i, {o.x, (anchor_y + o.y) * 0.5f, -0.34f}, 0.12f, 0.12f, std::fabs(o.y - anchor_y) * 0.5f,
+                                      {0,0,0}, 10, cream_col, toon_mat);
+                mesh3d::push_cylinder(op_v, op_i, {o.x, o.y, 0.0f}, 0.50f, 0.50f, 0.18f, {1.5708f, 0.0f, -elapsed * 8.5f}, 16, cream_col, toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.26f, 0.26f, 0.26f}, {0,0,0}, 12, 6, mango_col, gold_em);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.66f, 0.10f, {1.5708f, 0.0f, 0.0f}, 22, 8, coral_col, toon_mat);
+                for (int t = 0; t < 10; ++t) {
+                    float a = static_cast<float>(t) * (6.28318f / 10.0f) - elapsed * 8.5f;
                     mesh3d::push_beveled_box(op_v, op_i, {o.x + std::cos(a) * 0.86f, o.y + std::sin(a) * 0.86f, 0.0f},
-                                             {0.23f, 0.075f, 0.055f}, 0.02f, {0, 0, a + 0.34f}, {0.92f, 0.04f, 0.12f, 0.10f}, crim_em);
+                                             {0.23f, 0.09f, 0.07f}, 0.03f, {0, 0, a + 0.34f}, (t & 1) ? coral_col : mango_col, toon_mat);
                 }
             } else if (o.type == NpdObjType::LaserGate) {
                 bool on = (std::sin(elapsed * o.freq * 3.14159f) > 0.15f);
-                mesh3d::push_beveled_box(op_v, op_i, {o.x, 0.14f, 0.0f}, {0.38f, 0.14f, 0.95f}, 0.04f, {0,0,0}, gunmet_col, metal_mat);
-                mesh3d::push_torus(op_v, op_i, {o.x, 0.28f, 0.0f}, 0.28f, 0.05f, {0,0,0}, 16, 6, chrome_col, on ? crim_em : metal_mat);
+                mesh3d::push_beveled_box(op_v, op_i, {o.x, 0.14f, 0.0f}, {0.40f, 0.14f, 0.95f}, 0.05f, {0,0,0}, cream_col, toon_mat);
+                mesh3d::push_torus(op_v, op_i, {o.x, 0.28f, 0.0f}, 0.30f, 0.06f, {0,0,0}, 16, 6, coral_col, on ? coral_em : toon_mat);
                 if (on) {
-                    mesh3d::push_obox(fx_v, fx_i, {o.x, 1.48f, 0.0f}, {0.09f, 1.32f, 0.88f}, {0,0,0}, {1.0f, 0.05f, 0.16f, 0.65f}, crim_em);
+                    mesh3d::push_obox(fx_v, fx_i, {o.x, 1.48f, 0.0f}, {0.10f, 1.32f, 0.88f}, {0,0,0}, {1.0f, 0.25f, 0.42f, 0.65f}, coral_em);
                 }
             } else if (o.type == NpdObjType::PortalShip || o.type == NpdObjType::PortalCube ||
                        o.type == NpdObjType::PortalGrav || o.type == NpdObjType::PortalGravNorm ||
                        o.type == NpdObjType::RelayGate) {
-                Vec4f pem = (o.type == NpdObjType::RelayGate) ? emer_em :
-                            ((o.type == NpdObjType::PortalGrav || o.type == NpdObjType::PortalGravNorm) ? mag_em : cyan_em);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 2.18f, 0.20f, {0.0f, 0.0f, 1.5708f}, 28, 10, titan_col, metal_mat);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 1.94f, 0.075f, {elapsed * 1.4f, 0.0f, 1.5708f}, 24, 8, chrome_col, pem);
+                // Giant Cheerful Candy Donut Stargate Ring!
+                Vec4f pcol = (o.type == NpdObjType::RelayGate) ? mint_col :
+                             ((o.type == NpdObjType::PortalGrav || o.type == NpdObjType::PortalGravNorm) ? berry_col : sky_col);
+                Vec4f pem = (o.type == NpdObjType::RelayGate) ? mint_em :
+                            ((o.type == NpdObjType::PortalGrav || o.type == NpdObjType::PortalGravNorm) ? berry_em : sky_em);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 2.18f, 0.24f, {0.0f, 0.0f, 1.5708f}, 28, 10, cream_col, toon_mat);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 1.92f, 0.09f, {elapsed * 1.4f, 0.0f, 1.5708f}, 24, 8, pcol, pem);
                 for (int s = 0; s < 8; ++s) {
                     float a = static_cast<float>(s) * (6.28318f / 8.0f) + elapsed * 0.45f;
-                    mesh3d::push_beveled_box(op_v, op_i, {o.x, o.y + std::cos(a) * 2.25f, std::sin(a) * 2.25f},
-                                             {0.28f, 0.24f, 0.24f}, 0.05f, {a, 0, 0}, gunmet_col, metal_mat);
+                    mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y + std::cos(a) * 2.24f, std::sin(a) * 2.24f},
+                                           {0.24f, 0.24f, 0.24f}, {0,0,0}, 10, 6, (s & 1) ? mango_col : pcol, toon_mat);
                 }
-                mesh3d::push_cylinder(fx_v, fx_i, {o.x, o.y, 0.0f}, 1.86f, 1.86f, 0.04f, {0.0f, 0.0f, 1.5708f}, 20, {0.2f, 0.9f, 1.0f, 0.28f}, pem);
+                mesh3d::push_cylinder(fx_v, fx_i, {o.x, o.y, 0.0f}, 1.84f, 1.84f, 0.04f, {0.0f, 0.0f, 1.5708f}, 20, {0.35f, 0.92f, 1.0f, 0.26f}, pem);
             }
         }
 
-        // 4. Sculpted CAD-Grade Hero: "AEGIS-IX" OR "VALKYRIE-X" + Active Shield & Magnet Powerup Auras!
+        // 4. Adorable Glossy Toy-Bot Hero "MOCHI-BOT" (Expressive Cartoon Eyes + Bouncy Candy Petals!)
         if (!dead) {
             Vec4f core_em = (dash_timer > 0.0f) ? orange_em :
-                            (double_jumped ? gold_em :
-                            (is_high_jumping ? gold_em : (grav > 0.0f ? cyan_em : mag_em)));
+                            ((double_jumped || is_high_jumping) ? gold_em : (grav > 0.0f ? sky_em : berry_em));
+            Vec4f accent_c = (dash_timer > 0.0f) ? coral_col :
+                             ((double_jumped || is_high_jumping) ? mango_col : (grav > 0.0f ? sky_col : berry_col));
             if (!ship_mode) {
-                mesh3d::push_ellipsoid(op_v, op_i, {px, py, 0.0f}, {0.23f, 0.23f, 0.23f}, {0,0,0}, 16, 10,
-                                       {0.85f, 0.98f, 1.0f, 0.05f}, core_em);
-                mesh3d::push_torus(op_v, op_i, {px, py, 0.0f}, 0.34f, 0.036f, {elapsed * 3.8f, elapsed * 2.5f, -prot}, 22, 8, chrome_col, metal_mat);
-                mesh3d::push_torus(op_v, op_i, {px, py, 0.0f}, 0.40f, 0.028f, {-elapsed * 2.9f, 1.5708f, elapsed * 3.2f}, 22, 8, pearl_col, core_em);
+                // Plump glossy cream-white character body sphere + cute dark-indigo visor face + rosy coral cheeks!
+                mesh3d::push_ellipsoid(op_v, op_i, {px, py, 0.0f}, {0.34f, 0.34f, 0.34f}, {0,0,0}, 18, 12, cream_col, toon_mat);
+                // Expressive big glossy eyes on front (+X) AND side (+Z) so hero looks adorable in BOTH 3D Side & Chase cams!
+                mesh3d::push_ellipsoid(op_v, op_i, {px + 0.26f, py + 0.06f,  0.14f}, {0.10f, 0.13f, 0.09f}, {0,0,0}, 10, 6, ink_col, toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {px + 0.26f, py + 0.06f, -0.14f}, {0.10f, 0.13f, 0.09f}, {0,0,0}, 10, 6, ink_col, toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {px + 0.12f, py + 0.07f,  0.30f}, {0.09f, 0.12f, 0.07f}, {0,0,0}, 10, 6, ink_col, toon_mat);
+                // Glossy white eye-sparkles + rosy coral cheek blush!
+                mesh3d::push_ellipsoid(op_v, op_i, {px + 0.16f, py + 0.11f,  0.35f}, {0.038f, 0.042f, 0.03f}, {0,0,0}, 8, 5, snow_col, gold_em);
+                mesh3d::push_ellipsoid(op_v, op_i, {px + 0.04f, py - 0.07f,  0.31f}, {0.07f, 0.045f, 0.04f}, {0,0,0}, 8, 5, coral_col, toon_mat);
+                // Spinning candy halo ring around Mochi-Bot!
+                mesh3d::push_torus(op_v, op_i, {px, py, 0.0f}, 0.44f, 0.045f, {elapsed * 3.4f, elapsed * 2.2f, -prot}, 22, 8, mango_col, core_em);
 
-                float gap = 0.35f + wing_flare_spring.value * 0.20f;
+                // 4 Chunky Rounded Candy Bumper Petals (Cream & Sky-Blue with glossy coral tips!)
+                float gap = 0.42f + wing_flare_spring.value * 0.22f;
                 for (int i = 0; i < 4; ++i) {
                     float ang = static_cast<float>(i) * 1.5707963f + 0.785398f - prot;
                     float ca = std::cos(ang), sa = std::sin(ang);
                     Vec3f ppos{px + ca * gap, py + sa * gap, 0.0f};
-                    mesh3d::push_beveled_box(op_v, op_i, ppos, {0.145f, 0.27f, 0.26f}, 0.045f, {0, 0, ang}, pearl_col, metal_mat);
+                    mesh3d::push_beveled_box(op_v, op_i, ppos, {0.15f, 0.24f, 0.24f}, 0.07f, {0, 0, ang}, accent_c, toon_mat);
                     mesh3d::push_beveled_box(op_v, op_i, {px + ca * (gap + 0.09f), py + sa * (gap + 0.09f), 0.0f},
-                                             {0.06f, 0.21f, 0.16f}, 0.02f, {0, 0, ang}, gunmet_col, metal_mat);
-                    mesh3d::push_cylinder(op_v, op_i, {px + ca * (gap * 0.62f), py + sa * (gap * 0.62f), 0.0f},
-                                          0.05f, 0.05f, 0.22f, {1.5708f, 0, 0}, 10, chrome_col, metal_mat);
-                    mesh3d::push_obox(op_v, op_i, {ppos.x, ppos.y,  0.265f}, {0.09f, 0.04f, 0.018f}, {0, 0, ang}, {0.8f,0.98f,1.0f,0.08f}, core_em);
-                    mesh3d::push_obox(op_v, op_i, {ppos.x, ppos.y, -0.265f}, {0.09f, 0.04f, 0.018f}, {0, 0, ang}, {0.8f,0.98f,1.0f,0.08f}, core_em);
-                    mesh3d::push_wing_foil(op_v, op_i, {px + ca * (gap + 0.10f), py + sa * (gap + 0.10f), 0.16f},
-                                           0.22f, 0.08f, 0.18f, -0.06f, 0.04f, {0, 0, ang}, chrome_col, metal_mat);
-                    mesh3d::push_wing_foil(op_v, op_i, {px + ca * (gap + 0.10f), py + sa * (gap + 0.10f), -0.16f},
-                                           0.22f, 0.08f, -0.18f, -0.06f, 0.04f, {0, 0, ang}, chrome_col, metal_mat);
+                                             {0.06f, 0.17f, 0.15f}, 0.03f, {0, 0, ang}, cream_col, toon_mat);
+                    mesh3d::push_ellipsoid(op_v, op_i, {ppos.x, ppos.y,  0.24f}, {0.07f, 0.07f, 0.04f}, {0,0,0}, 8, 5, mango_col, core_em);
+                    mesh3d::push_ellipsoid(op_v, op_i, {ppos.x, ppos.y, -0.24f}, {0.07f, 0.07f, 0.04f}, {0,0,0}, 8, 5, mango_col, core_em);
                 }
                 if (dash_timer > 0.0f) {
-                    static constexpr float cone_r[4] = {0.72f, 0.52f, 0.24f, 0.01f};
+                    static constexpr float cone_r[4] = {0.75f, 0.54f, 0.26f, 0.01f};
                     static constexpr float cone_y[4] = {-0.25f, 0.22f, 0.65f, 0.98f};
                     mesh3d::push_lathe(fx_v, fx_i, {px + 0.35f, py, 0.0f}, cone_r, cone_y, 4,
-                                       {0.0f, 0.0f, -1.5708f}, 14, {1.0f, 0.58f, 0.08f, 0.42f}, orange_em);
+                                       {0.0f, 0.0f, -1.5708f}, 14, {1.0f, 0.72f, 0.18f, 0.45f}, orange_em);
                 }
             } else {
-                static constexpr float jet_r[7] = {0.14f, 0.22f, 0.25f, 0.23f, 0.17f, 0.08f, 0.01f};
-                static constexpr float jet_y[7] = {-0.72f, -0.45f, -0.10f, 0.25f, 0.52f, 0.76f, 0.96f};
-                mesh3d::push_lathe(op_v, op_i, {px, py, 0.0f}, jet_r, jet_y, 7, {0, 0, prot - 1.5708f}, 14, pearl_col, metal_mat);
-                mesh3d::push_ellipsoid(op_v, op_i, {px + 0.18f, py + 0.16f, 0.0f}, {0.34f, 0.12f, 0.15f}, {0, 0, prot}, 14, 7,
-                                       {0.15f, 0.96f, 1.0f, 0.05f}, cyan_em);
-                mesh3d::push_wing_foil(op_v, op_i, {px - 0.05f, py - 0.02f,  0.18f}, 0.78f, 0.24f,  0.86f, -0.34f, 0.08f, {0, 0, prot}, titan_col, metal_mat);
-                mesh3d::push_wing_foil(op_v, op_i, {px - 0.05f, py - 0.02f, -0.18f}, 0.78f, 0.24f, -0.86f, -0.34f, 0.08f, {0, 0, prot}, titan_col, metal_mat);
-                mesh3d::push_wing_foil(op_v, op_i, {px - 0.42f, py + 0.08f,  0.14f}, 0.34f, 0.12f,  0.34f, -0.16f, 0.05f, { 0.85f, 0, prot}, chrome_col, metal_mat);
-                mesh3d::push_wing_foil(op_v, op_i, {px - 0.42f, py + 0.08f, -0.14f}, 0.34f, 0.12f, -0.34f, -0.16f, 0.05f, {-0.85f, 0, prot}, chrome_col, metal_mat);
+                // Cute Chubby Nintendo "STAR-JET" Toy Airplane (Cream + Coral Nose + Sunny-Yellow Wings!)
+                static constexpr float jet_r[7] = {0.18f, 0.28f, 0.32f, 0.30f, 0.22f, 0.11f, 0.015f};
+                static constexpr float jet_y[7] = {-0.70f, -0.42f, -0.08f, 0.26f, 0.54f, 0.78f, 0.96f};
+                mesh3d::push_lathe(op_v, op_i, {px, py, 0.0f}, jet_r, jet_y, 7, {0, 0, prot - 1.5708f}, 16, cream_col, toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {px + 0.16f, py + 0.22f, 0.0f}, {0.32f, 0.16f, 0.18f}, {0, 0, prot}, 14, 7, sky_col, sky_em);
+                mesh3d::push_wing_foil(op_v, op_i, {px - 0.05f, py - 0.02f,  0.22f}, 0.78f, 0.28f,  0.88f, -0.28f, 0.10f, {0, 0, prot}, mango_col, toon_mat);
+                mesh3d::push_wing_foil(op_v, op_i, {px - 0.05f, py - 0.02f, -0.22f}, 0.78f, 0.28f, -0.88f, -0.28f, 0.10f, {0, 0, prot}, mango_col, toon_mat);
+                mesh3d::push_wing_foil(op_v, op_i, {px - 0.44f, py + 0.12f,  0.14f}, 0.34f, 0.14f,  0.36f, -0.14f, 0.06f, { 0.85f, 0, prot}, coral_col, toon_mat);
+                mesh3d::push_wing_foil(op_v, op_i, {px - 0.44f, py + 0.12f, -0.14f}, 0.34f, 0.14f, -0.36f, -0.14f, 0.06f, {-0.85f, 0, prot}, coral_col, toon_mat);
                 for (float tz : {-0.18f, 0.18f}) {
-                    static constexpr float noz_r[4] = {0.10f, 0.13f, 0.11f, 0.08f};
-                    static constexpr float noz_y[4] = {-0.16f, -0.05f, 0.08f, 0.14f};
-                    mesh3d::push_lathe(op_v, op_i, {px - 0.72f, py - 0.02f, tz}, noz_r, noz_y, 4, {0, 0, prot - 1.5708f}, 12, gunmet_col, metal_mat);
-                    mesh3d::push_torus(op_v, op_i, {px - 0.84f, py - 0.02f, tz}, 0.09f, 0.028f, {0, 0, prot - 1.5708f}, 14, 6, {1,0.9,0.2,0.08f}, gold_em);
+                    mesh3d::push_torus(op_v, op_i, {px - 0.78f, py - 0.02f, tz}, 0.10f, 0.036f, {0, 0, prot - 1.5708f}, 14, 6, coral_col, gold_em);
                 }
             }
-            // Active Emerald Aegis Shield Holographic Bubble around Hero!
+            // Mint Candy Soap-Bubble Shield around Hero!
             if (has_shield) {
-                mesh3d::push_torus(fx_v, fx_i, {px, py, 0.0f}, 0.92f, 0.048f, {elapsed * 3.0f, elapsed * 2.2f, 0.0f}, 22, 6, {0.1f, 0.98f, 0.6f, 0.55f}, emer_em);
-                mesh3d::push_torus(fx_v, fx_i, {px, py, 0.0f}, 0.96f, 0.036f, {-elapsed * 2.5f, 1.57f, elapsed * 2.8f}, 22, 6, {0.1f, 0.98f, 0.6f, 0.42f}, emer_em);
+                mesh3d::push_torus(fx_v, fx_i, {px, py, 0.0f}, 0.96f, 0.055f, {elapsed * 3.0f, elapsed * 2.2f, 0.0f}, 22, 6, {0.2f, 0.96f, 0.74f, 0.55f}, mint_em);
+                mesh3d::push_torus(fx_v, fx_i, {px, py, 0.0f}, 1.00f, 0.042f, {-elapsed * 2.5f, 1.57f, elapsed * 2.8f}, 22, 6, {0.2f, 0.96f, 0.74f, 0.45f}, mint_em);
             }
-            // Active Hyper-Magnet Violet-Gold Attraction Field Ring!
             if (magnet_timer > 0.0f) {
-                float mr = 1.05f + std::sin(elapsed * 12.0f) * 0.12f;
-                mesh3d::push_torus(fx_v, fx_i, {px, py, 0.0f}, mr, 0.040f, {1.5708f, elapsed * 5.0f, 0.0f}, 22, 6, {0.9f, 0.25f, 1.0f, 0.48f}, violet_em);
+                float mr = 1.08f + std::sin(elapsed * 12.0f) * 0.12f;
+                mesh3d::push_torus(fx_v, fx_i, {px, py, 0.0f}, mr, 0.048f, {1.5708f, elapsed * 5.0f, 0.0f}, 22, 6, {0.82f, 0.38f, 1.0f, 0.50f}, berry_em);
             }
         }
 
-        // 5. Giant Sculpted 3D Mechanical Guardian Boss — "ARCHON-OMEGA" (Lv.17 & Lv.18!)
+        // 5. Giant Crowned Nintendo Candy Boss — "KING GUMMY-BOT" (Lv.17 & Lv.18!)
         if (m.has_boss && boss_hp > 0) {
             float bx = px + 14.2f;
             float by = 2.75f + std::sin(elapsed * 2.1f) * 0.72f;
-            static constexpr float boss_r[9] = {0.02f, 0.72f, 1.18f, 1.32f, 1.12f, 1.32f, 1.18f, 0.72f, 0.02f};
-            static constexpr float boss_y[9] = {-1.38f, -1.16f, -0.68f, -0.18f, 0.00f, 0.18f, 0.68f, 1.16f, 1.38f};
-            mesh3d::push_lathe(op_v, op_i, {bx, by, 0.0f}, boss_r, boss_y, 9, {0.0f, elapsed * 0.55f, 0.0f}, 22, gunmet_col, metal_mat);
+            // Glossy royal-berry plump spherical king body!
+            mesh3d::push_ellipsoid(op_v, op_i, {bx, by, 0.0f}, {1.38f, 1.38f, 1.38f}, {0, elapsed * 0.55f, 0}, 22, 14, berry_col, toon_mat);
+            // Chunky 3D Golden Cartoon Crown sitting right on top of his head!
+            mesh3d::push_torus(op_v, op_i, {bx, by + 1.38f, 0.0f}, 0.82f, 0.16f, {0, elapsed * 0.8f, 0}, 20, 8, mango_col, gold_em);
+            for (int c = 0; c < 5; ++c) {
+                float ca = static_cast<float>(c) * (6.28318f / 5.0f) + elapsed * 0.8f;
+                mesh3d::push_cylinder(op_v, op_i, {bx + std::cos(ca) * 0.78f, by + 1.78f, std::sin(ca) * 0.78f},
+                                      0.20f, 0.03f, 0.36f, {0, 0, 0}, 8, mango_col, gold_em);
+                mesh3d::push_ellipsoid(op_v, op_i, {bx + std::cos(ca) * 0.78f, by + 2.14f, std::sin(ca) * 0.78f},
+                                       {0.11f, 0.11f, 0.11f}, {0,0,0}, 8, 5, coral_col, coral_em);
+            }
+            // 6 Macaron-Colored Rotating Bumper Shields around King Gummy-Bot!
+            const Vec4f mac_c[6] = {coral_col, mango_col, mint_col, sky_col, peach_col, cream_col};
             for (int p = 0; p < 6; ++p) {
-                float a = static_cast<float>(p) * (6.28318f / 6.0f) + elapsed * 0.55f;
-                mesh3d::push_beveled_box(op_v, op_i, {bx + std::cos(a) * 1.32f, by + std::sin(a) * 0.15f, std::sin(a) * 1.32f},
-                                         {0.26f, 0.92f, 0.48f}, 0.07f, {0.0f, -a, 0.18f}, pearl_col, metal_mat);
+                float a = static_cast<float>(p) * (6.28318f / 6.0f) + elapsed * 0.65f;
+                mesh3d::push_beveled_box(op_v, op_i, {bx + std::cos(a) * 1.48f, by, std::sin(a) * 1.48f},
+                                         {0.24f, 0.78f, 0.44f}, 0.10f, {0.0f, -a, 0.12f}, mac_c[p], toon_mat);
             }
-            mesh3d::push_torus(op_v, op_i, {bx - 1.24f, by, 0.0f}, 0.74f, 0.12f, {0.0f, 0.0f, 1.5708f}, 24, 8, chrome_col, metal_mat);
-            mesh3d::push_torus(op_v, op_i, {bx - 1.32f, by, 0.0f}, 0.54f, 0.055f + beat_pulse * 0.02f, {0.0f, 0.0f, 1.5708f}, 20, 8, {1,0.1,0.2,0.1f}, crim_em);
-            mesh3d::push_ellipsoid(op_v, op_i, {bx - 1.16f, by, 0.0f}, {0.34f, 0.48f, 0.48f}, {0,0,0}, 16, 10,
-                                   {0.96f, 0.03f, 0.12f, 0.04f}, crim_em);
-            for (int f = 0; f < 8; ++f) {
-                float fa = static_cast<float>(f) * 0.7854f - elapsed * 1.8f;
-                mesh3d::push_beveled_box(op_v, op_i, {bx - 1.28f, by + std::cos(fa) * 0.86f, std::sin(fa) * 0.86f},
-                                         {0.10f, 0.22f, 0.10f}, 0.025f, {fa + 0.35f, 0.0f, 0.0f}, titan_col, metal_mat);
-            }
-            mesh3d::push_torus(op_v, op_i, {bx, by, 0.0f}, 2.15f + beat_pulse * 0.12f, 0.14f, {elapsed * 1.1f, 0.25f, 1.5708f}, 32, 10, titan_col, metal_mat);
-            mesh3d::push_torus(op_v, op_i, {bx, by, 0.0f}, 2.52f + beat_pulse * 0.16f, 0.08f, {-elapsed * 0.85f, -0.35f, 1.5708f}, 32, 8, chrome_col, gold_em);
-            for (int n = 0; n < 6; ++n) {
-                float na = static_cast<float>(n) * (6.28318f / 6.0f) + elapsed * 1.1f;
-                mesh3d::push_ellipsoid(op_v, op_i, {bx, by + std::cos(na) * 2.15f, std::sin(na) * 2.15f},
-                                       {0.20f, 0.20f, 0.20f}, {0,0,0}, 10, 6, {1.0f, 0.1f, 0.2f, 0.08f}, crim_em);
-            }
+            // Big Expressive Glossy Cyclops Visor Eye facing player (-X)!
+            mesh3d::push_torus(op_v, op_i, {bx - 1.28f, by, 0.0f}, 0.76f, 0.14f, {0.0f, 0.0f, 1.5708f}, 24, 8, cream_col, toon_mat);
+            mesh3d::push_ellipsoid(op_v, op_i, {bx - 1.24f, by, 0.0f}, {0.30f, 0.56f, 0.56f}, {0,0,0}, 16, 10, snow_col, toon_mat);
+            mesh3d::push_ellipsoid(op_v, op_i, {bx - 1.46f, by, 0.0f}, {0.14f, 0.34f, 0.34f}, {0,0,0}, 14, 8, coral_col, coral_em);
+            // Giant Golden & Mint Musical Halo Rings pulsing with the beat!
+            mesh3d::push_torus(op_v, op_i, {bx, by, 0.0f}, 2.20f + beat_pulse * 0.14f, 0.14f, {elapsed * 1.1f, 0.25f, 1.5708f}, 30, 8, mint_col, toon_mat);
+            mesh3d::push_torus(op_v, op_i, {bx, by, 0.0f}, 2.58f + beat_pulse * 0.18f, 0.09f, {-elapsed * 0.85f, -0.35f, 1.5708f}, 30, 8, mango_col, gold_em);
+            // Twin Floating Candy Toy-Cannon Pods!
             for (float side : {-1.0f, 1.0f}) {
-                float py_pod = by + std::cos(elapsed * 2.6f + side) * 0.32f;
+                float py_pod = by + std::cos(elapsed * 2.6f + side) * 0.34f;
                 float pz_pod = side * 2.65f;
-                mesh3d::push_beveled_box(op_v, op_i, {bx - 0.35f, py_pod, pz_pod}, {0.72f, 0.38f, 0.36f}, 0.08f, {0,0,0}, pearl_col, metal_mat);
-                mesh3d::push_wing_foil(op_v, op_i, {bx - 0.15f, py_pod, pz_pod + side * 0.30f}, 1.15f, 0.35f, side * 0.95f, -0.30f, 0.12f,
-                                       {side * 0.28f, 0, 0}, gunmet_col, metal_mat);
-                static constexpr float gun_r[5] = {0.16f, 0.20f, 0.14f, 0.17f, 0.12f};
-                static constexpr float gun_y[5] = {-0.65f, -0.25f, 0.20f, 0.55f, 0.82f};
-                mesh3d::push_lathe(op_v, op_i, {bx - 1.35f, py_pod, pz_pod}, gun_r, gun_y, 5, {0, 0, 1.5708f}, 12, chrome_col, metal_mat);
-                mesh3d::push_torus(op_v, op_i, {bx - 2.18f, py_pod, pz_pod}, 0.17f, 0.042f, {0, 0, 1.5708f}, 14, 6, {1,0.1,0.2,0.1f}, crim_em);
+                mesh3d::push_beveled_box(op_v, op_i, {bx - 0.35f, py_pod, pz_pod}, {0.68f, 0.42f, 0.40f}, 0.14f, {0,0,0}, cream_col, toon_mat);
+                mesh3d::push_wing_foil(op_v, op_i, {bx - 0.15f, py_pod, pz_pod + side * 0.32f}, 1.05f, 0.34f, side * 0.90f, -0.25f, 0.12f,
+                                       {side * 0.24f, 0, 0}, coral_col, toon_mat);
+                mesh3d::push_cylinder(op_v, op_i, {bx - 1.35f, py_pod, pz_pod}, 0.20f, 0.15f, 0.65f, {0, 0, 1.5708f}, 12, sky_col, toon_mat);
+                mesh3d::push_torus(op_v, op_i, {bx - 2.02f, py_pod, pz_pod}, 0.20f, 0.055f, {0, 0, 1.5708f}, 14, 6, mango_col, gold_em);
             }
         }
 
-        // 6. Expanding 3D Double-Jump / Beat-Sync Shockwave Torus Rings + Jolt Debris + Volumetric Trail + Particles
+        // 6. Expanding 3D Candy Shockwave Rings + Jolt Toy Confetti Debris + Rainbow Trail + Particles
         for (const auto& sr : shock_rings) {
             float al = std::clamp(sr.life / std::max(sr.max_life, 0.01f), 0.0f, 1.0f);
-            mesh3d::push_torus(fx_v, fx_i, {sr.x, sr.y, sr.z}, sr.r, 0.055f * al + 0.015f, {0,0,0}, 20, 6,
-                               {sr.cr, sr.cg, sr.cb, al * 0.85f}, {sr.cr * 3.0f, sr.cg * 3.0f, sr.cb * 3.0f, 5.0f});
+            mesh3d::push_torus(fx_v, fx_i, {sr.x, sr.y, sr.z}, sr.r, 0.065f * al + 0.02f, {0,0,0}, 20, 6,
+                               {sr.cr, sr.cg, sr.cb, al * 0.85f}, {sr.cr * 2.0f, sr.cg * 2.0f, sr.cb * 2.0f, 5.0f});
         }
         for (const auto& d : phys.debris) {
-            mesh3d::push_beveled_box(op_v, op_i, {d.x, d.y, d.z}, {d.size, d.size * 0.55f, d.size * 0.85f}, d.size * 0.18f, {0.4f, 0.7f, 0.2f},
-                                     {d.r, d.g, d.b, 0.18f}, {d.r * d.emissive, d.g * d.emissive, d.b * d.emissive, 4.0f});
+            mesh3d::push_beveled_box(op_v, op_i, {d.x, d.y, d.z}, {d.size, d.size * 0.65f, d.size * 0.85f}, d.size * 0.25f, {0.4f, 0.7f, 0.2f},
+                                     {d.r, d.g, d.b, 0.18f}, toon_mat);
         }
         for (size_t i = 1; i < trail.size(); ++i) {
             float u = static_cast<float>(i) / static_cast<float>(trail.size());
-            Vec4f tem = (dash_timer > 0.0f) ? orange_em : ((double_jumped || is_high_jumping) ? gold_em : (grav > 0.0f ? cyan_em : mag_em));
-            mesh3d::push_obox(fx_v, fx_i, trail[i], {0.22f, 0.14f * u, 0.08f * u}, {0,0,0}, {0.2f, 0.9f, 1.0f, u * 0.55f}, tem);
+            Vec4f tcol = (dash_timer > 0.0f) ? Vec4f{1.0f, 0.55f, 0.18f, u * 0.65f} :
+                         ((double_jumped || is_high_jumping) ? Vec4f{1.0f, 0.86f, 0.22f, u * 0.65f} : Vec4f{0.25f, 0.84f, 1.0f, u * 0.60f});
+            mesh3d::push_ellipsoid(fx_v, fx_i, trail[i], {0.20f * u, 0.16f * u, 0.12f * u}, {0,0,0}, 8, 5, tcol, {tcol.x * 1.4f, tcol.y * 1.4f, tcol.z * 1.4f, 5.0f});
         }
         for (const auto& pt : particles) {
             float al = std::clamp(pt.life / std::max(pt.max_life, 0.01f), 0.0f, 1.0f);
-            float sz = pt.size * (0.45f + 0.55f * al);
+            float sz = pt.size * (0.50f + 0.60f * al);
             mesh3d::push_obox(fx_v, fx_i, {pt.x, pt.y, pt.z}, {sz, sz, sz}, {0.5f, 0.5f, 0.5f},
-                              {pt.r, pt.g, pt.b, al * 0.85f}, {pt.r * 2.4f, pt.g * 2.4f, pt.b * 2.4f, 5.0f});
+                              {pt.r, pt.g, pt.b, al * 0.90f}, {pt.r * 1.6f, pt.g * 1.6f, pt.b * 1.6f, 5.0f});
         }
 
-        // 7. Smooth Spring-Blended Dual 3D Cinema Camera + Subtle Kick-Drum Rhythm Micro-Breath!
+        // 7. Smooth Spring-Blended Dual 3D Cinema Camera + Playful Kick-Drum Bounce!
         float blend = std::clamp(cam_chase_blend.value, 0.0f, 1.0f);
         float cy = cam_y_spring.value;
         float beat_zoom = beat_pulse * 0.26f;
