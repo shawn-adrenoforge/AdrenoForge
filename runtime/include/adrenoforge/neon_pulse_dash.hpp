@@ -70,7 +70,17 @@ enum class NpdObjType : uint8_t {
     PortalGrav,
     PortalGravNorm,
     RelayGate,
-    BossNode
+    BossNode,
+    // New Dynamic Moving Obstacles & Rich 3D Shapes
+    HoverSpike,   // Horizontal/vertical rail-sliding patrol laser turret
+    Crusher,      // Beat-synced hydraulic ceiling crusher pillar
+    Pendulum,     // Swinging plasma mace pendulum suspended from gantry
+    PatrolDrone,  // Hovering winged security interceptor drone
+    MovingBlock,  // Vertically/horizontally gliding maglev sky-platform
+    // New Collectible Reward Items (4 total with Shard!)
+    Crystal,      // Cyan pulse crystal jump-arc ribbons (score + combo + magnet-pullable)
+    ShieldPickup, // Emerald Aegis Shield Core (absorbs 1 fatal hit!)
+    MagnetPickup  // Violet-Gold Hyper-Magnet Core (6.5s crystal magnet + instant dash reset + 2x combo)
 };
 
 struct NpdObject {
@@ -83,6 +93,15 @@ struct NpdObject {
     float amp = 0.0f;
     float freq = 0.0f;
     bool flag = false; // broken / taken / used / ceiling-mount
+    float base_x = 0.0f;
+    float phase = 0.0f;
+};
+
+struct NpdShockRing {
+    float x, y, z;
+    float r, max_r;
+    float life, max_life;
+    float cr, cg, cb;
 };
 
 struct NpdParticle {
@@ -132,7 +151,7 @@ public:
     float speed = kBaseSpeed;
     float bpm = 110.0f;
 
-    // Player deterministic 120Hz kinematics
+    // Player deterministic 120Hz kinematics + Scheme A Double Jump + Powerups
     float px = 4.0f;
     float py = 0.55f;
     float pvy = 0.0f;
@@ -145,9 +164,19 @@ public:
     float jump_buffer = 0.0f;
     bool jump_holding_active = false;
     bool is_high_jumping = false;
+    int air_jumps_left = 1;       // Scheme A: 1 Tactical Jet Double Jump (refreshed on land/pad/orb/dash-break!)
+    float djump_spin_timer = 0.0f;
+    bool double_jumped = false;
     float dash_timer = 0.0f;
     float dash_cd = 0.0f;
     bool slamming = false;
+    bool has_shield = false;      // Emerald Aegis Shield Core (absorbs 1 fatal impact!)
+    float invuln_timer = 0.0f;
+    float magnet_timer = 0.0f;    // Hyper-Magnet Pulse Field (pulls nearby Pulse Crystals!)
+    int crystals_collected = 0;
+    int perfect_beats = 0;
+    float beat_flash_timer = 0.0f;
+    float synced_beat_phase = -1.0f; // >=0 when driven sample-accurately by AAudio PCM clock!
     bool dead = false;
     float dead_timer = 0.0f;
     bool cleared = false;
@@ -184,7 +213,25 @@ public:
     std::vector<NpdCheckpoint> checkpoints;
     std::vector<Vec3f> trail;
     std::vector<NpdParticle> particles;
+    std::vector<NpdShockRing> shock_rings;
     std::vector<NpdSfxEvent> sfx_queue;
+
+    float current_beat_phase() const {
+        if (synced_beat_phase >= 0.0f) return synced_beat_phase;
+        float bf = elapsed * (bpm / 60.0f);
+        return bf - std::floor(bf);
+    }
+
+    // Returns true if current moment is within +/- 17% of a musical quarter-note beat (~85-95ms)!
+    bool is_on_beat() const {
+        float bp = current_beat_phase();
+        return (bp <= 0.17f || bp >= 0.83f);
+    }
+
+    void emit_shock_ring(float x, float y, float z, float max_r, float cr, float cg, float cb, float life = 0.38f) {
+        if (shock_rings.size() >= 14) shock_rings.erase(shock_rings.begin());
+        shock_rings.push_back({x, y, z, 0.25f, max_r, life, life, cr, cg, cb});
+    }
 
     float rand01() {
         rng_ ^= rng_ << 13; rng_ ^= rng_ >> 17; rng_ ^= rng_ << 5;
@@ -258,9 +305,15 @@ public:
         jump_buffer = 0.0f;
         jump_holding_active = false;
         is_high_jumping = false;
+        air_jumps_left = 1;
+        djump_spin_timer = 0.0f;
+        double_jumped = false;
         dash_timer = 0.0f;
         dash_cd = 0.0f;
         slamming = false;
+        invuln_timer = 0.0f;
+        magnet_timer = 0.0f;
+        beat_flash_timer = 0.0f;
         dead = false;
         dead_timer = 0.0f;
         cleared = false;
@@ -270,16 +323,24 @@ public:
         cam_y_spring.reset(py);
         cam_chase_blend.reset(chase_camera ? 1.0f : 0.0f);
         trail.clear();
+        shock_rings.clear();
         if (!use_cp) {
             score = 0;
             combo = 1;
             shards_collected = 0;
+            crystals_collected = 0;
+            perfect_beats = 0;
+            has_shield = false;
             boss_hp = boss_max_hp;
             for (auto& o : objects) {
                 if (o.type == NpdObjType::Barrier || o.type == NpdObjType::Shard ||
-                    o.type == NpdObjType::Orb || o.type == NpdObjType::BossNode) {
+                    o.type == NpdObjType::Orb || o.type == NpdObjType::BossNode ||
+                    o.type == NpdObjType::Crystal || o.type == NpdObjType::ShieldPickup ||
+                    o.type == NpdObjType::MagnetPickup) {
                     o.flag = false;
                 }
+                if (o.base_x > 0.1f) o.x = o.base_x;
+                if (o.type == NpdObjType::Crystal) o.y = o.base_y;
             }
         }
         if (phys) {
@@ -288,13 +349,21 @@ public:
         }
     }
 
-    // Deterministic 5-Act Full ~3-Minute Level Generator synced strictly to each stage's BPM!
+    // Deterministic 5-Act Full ~3-Minute Level Generator with Moving 3D Obstacles & 4 Distinct Reward Items!
     void build_5act_course(const NpdLevelMeta& m) {
         objects.clear();
         uint32_t seed = 0x51A7E001u ^ static_cast<uint32_t>(m.id * 2654435761u);
         auto next_r = [&]() -> float {
             seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
             return static_cast<float>(seed & 0xFFFFu) / 65535.0f;
+        };
+        auto add_crystal_arc = [&](float x0, float y_low, float y_peak, int count, float step_x) {
+            for (int k = 0; k < count; ++k) {
+                float t = (count > 1) ? (static_cast<float>(k) / static_cast<float>(count - 1)) : 0.5f;
+                float cy = y_low + (y_peak - y_low) * std::sin(t * 3.14159f);
+                float cx = x0 + static_cast<float>(k) * step_x;
+                objects.push_back({NpdObjType::Crystal, cx, cy, 0.65f, 0.65f, cy, 0.0f, 0.0f, false, cx, static_cast<float>(k) * 0.5f});
+            }
         };
 
         const float beat_dx = speed * (60.0f / m.bpm); // World meters per single musical beat
@@ -304,36 +373,47 @@ public:
         const float act5_x = course_len * 0.80f;
 
         // Place 2 Auto Relay Checkpoints at 42% (Act 3) & 80% (Act 5) for zero-frustration 3-minute pacing!
-        objects.push_back({NpdObjType::RelayGate, act3_x - beat_dx * 2.0f, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false});
-        objects.push_back({NpdObjType::RelayGate, act5_x - beat_dx * 2.0f, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false});
+        objects.push_back({NpdObjType::RelayGate, act3_x - beat_dx * 2.0f, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act3_x - beat_dx * 2.0f, 0.0f});
+        objects.push_back({NpdObjType::RelayGate, act5_x - beat_dx * 2.0f, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act5_x - beat_dx * 2.0f, 0.0f});
 
-        // Place 3 High-Risk Gold Beat Shards across Act 2, Act 4, Act 5
+        // Place 3 High-Risk Gold Beat Shards across Act 2, Act 4, Act 5 (Double-Jump high-arc rewards!)
         const float shard_xs[3] = { course_len * 0.31f, course_len * 0.71f, course_len * 0.90f };
         for (int s = 0; s < 3; ++s) {
-            objects.push_back({NpdObjType::Shard, shard_xs[s], 3.35f, 0.8f, 0.8f, 3.35f, 0.0f, 0.0f, false});
+            objects.push_back({NpdObjType::Shard, shard_xs[s], 4.10f, 0.8f, 0.8f, 4.10f, 0.0f, 0.0f, false, shard_xs[s], static_cast<float>(s)});
         }
 
         // Act 3 Form-Shift Portals (Valkyrie Ship or Anti-Grav Reactor)
         bool in_ship_zone = false;
         bool in_grav_zone = false;
         if (m.has_ship) {
-            objects.push_back({NpdObjType::PortalShip, act3_x, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false});
-            objects.push_back({NpdObjType::PortalCube, act4_x, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false});
+            objects.push_back({NpdObjType::PortalShip, act3_x, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act3_x, 0.0f});
+            objects.push_back({NpdObjType::PortalCube, act4_x, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act4_x, 0.0f});
         } else if (m.has_grav) {
-            objects.push_back({NpdObjType::PortalGrav, act3_x, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false});
-            objects.push_back({NpdObjType::PortalGravNorm, act4_x, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false});
+            objects.push_back({NpdObjType::PortalGrav, act3_x, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act3_x, 0.0f});
+            objects.push_back({NpdObjType::PortalGravNorm, act4_x, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act4_x, 0.0f});
         }
         if (m.has_grav && m.has_ship) {
-            // Dual-mechanic stages (Lv.12/14/15/16/18): add Anti-Grav section in Act 4!
-            objects.push_back({NpdObjType::PortalGrav, act4_x + beat_dx * 6.0f, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false});
-            objects.push_back({NpdObjType::PortalGravNorm, act5_x - beat_dx * 4.0f, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false});
+            objects.push_back({NpdObjType::PortalGrav, act4_x + beat_dx * 6.0f, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act4_x + beat_dx * 6.0f, 0.0f});
+            objects.push_back({NpdObjType::PortalGravNorm, act5_x - beat_dx * 4.0f, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act5_x - beat_dx * 4.0f, 0.0f});
         }
 
-        // Populate every 2-4 beats along the full 3-minute course with authentic set-pieces!
-        float x = 18.0f;
+        // Opening Showcase Set-Pieces (x = 16 .. 68m): immediately show moving obstacles + rich 3D shapes + all 4 rewards!
+        add_crystal_arc(14.5f, 1.3f, 2.85f, 4, 1.35f);
+        objects.push_back({NpdObjType::HoverSpike, 18.0f, 0.0f, 1.0f, 1.35f, 0.0f, 1.85f, 2.2f, false, 18.0f, 0.0f});
+        objects.push_back({NpdObjType::MovingBlock, 27.0f, 1.45f, 4.6f, 0.55f, 1.45f, 0.65f, 2.1f, false, 27.0f, 0.5f});
+        objects.push_back({NpdObjType::ShieldPickup, 31.5f, 3.65f, 0.85f, 0.85f, 3.65f, 0.0f, 0.0f, false, 31.5f, 0.0f});
+        objects.push_back({NpdObjType::Pendulum, 42.0f, 2.2f, 1.2f, 1.2f, 5.85f, 0.68f, 2.4f, false, 42.0f, 0.0f});
+        add_crystal_arc(40.0f, 1.15f, 1.85f, 4, 1.25f);
+        objects.push_back({NpdObjType::MagnetPickup, 51.0f, 3.80f, 0.85f, 0.85f, 3.80f, 0.0f, 0.0f, false, 51.0f, 0.0f});
+        objects.push_back({NpdObjType::PatrolDrone, 54.5f, 2.15f, 1.2f, 0.8f, 2.15f, 1.05f, 2.8f, false, 54.5f, 1.2f});
+        objects.push_back({NpdObjType::Crusher, 66.0f, 2.6f, 1.6f, 2.8f, 5.75f, 2.75f, m.bpm / 60.0f, false, 66.0f, 0.0f});
+        add_crystal_arc(63.5f, 1.10f, 2.40f, 5, 1.30f);
+
+        // Populate every 2.5-3.6 beats along the full ~3-minute course with dynamic moving obstacles & reward ribbons!
+        float x = 76.0f;
         int boss_nodes_placed = 0;
+        int setpiece_idx = 0;
         while (x < course_len - 16.0f) {
-            // Keep portal/relay approach lanes clean for 3 beats
             if (std::fabs(x - act3_x) < beat_dx * 2.5f ||
                 std::fabs(x - act4_x) < beat_dx * 2.5f ||
                 std::fabs(x - act5_x) < beat_dx * 2.5f) {
@@ -347,59 +427,80 @@ public:
                              (m.has_ship && x > act4_x + beat_dx * 6.0f && x < act5_x - beat_dx * 4.0f)));
 
             float r = next_r();
-            float spacing_beats = (x > act4_x) ? 2.5f : (x > act2_x ? 3.0f : 3.6f);
-            if (m.stars >= 5) spacing_beats *= 0.86f;
+            float spacing_beats = (x > act4_x) ? 2.5f : (x > act2_x ? 3.0f : 3.5f);
+            if (m.stars >= 5) spacing_beats *= 0.88f;
+            setpiece_idx++;
+
+            // Periodic Emerald Shield & Violet-Gold Hyper-Magnet powerups along the 3-minute journey!
+            if ((setpiece_idx % 9) == 0) {
+                objects.push_back({NpdObjType::ShieldPickup, x - beat_dx * 0.8f, 3.70f, 0.85f, 0.85f, 3.70f, 0.0f, 0.0f, false, x - beat_dx * 0.8f, 0.0f});
+            } else if ((setpiece_idx % 11) == 0) {
+                objects.push_back({NpdObjType::MagnetPickup, x - beat_dx * 0.8f, 3.85f, 0.85f, 0.85f, 3.85f, 0.0f, 0.0f, false, x - beat_dx * 0.8f, 0.0f});
+            }
 
             if (in_ship_zone) {
-                // Valkyrie Jet Tunnel: Static/Moving Gantry Ion Saws + Mid-Air Breakable Shield Barriers!
                 bool ceil_mount = (r > 0.5f);
                 float sy = ceil_mount ? 3.55f : 1.40f;
-                float amp = m.has_moving_saw ? 0.85f : 0.0f;
-                objects.push_back({NpdObjType::Saw, x, sy, 2.0f, 2.0f, sy, amp, 2.2f + m.stars * 0.15f, ceil_mount});
+                float amp = m.has_moving_saw ? 0.90f : 0.45f;
+                objects.push_back({NpdObjType::Saw, x, sy, 2.0f, 2.0f, sy, amp, 2.4f + m.stars * 0.15f, ceil_mount, x, r * 6.28f});
+                add_crystal_arc(x - 1.5f, ceil_mount ? 1.4f : 3.5f, ceil_mount ? 1.7f : 3.8f, 3, 1.4f);
                 if (m.has_barrier && r > 0.72f) {
-                    objects.push_back({NpdObjType::Barrier, x + beat_dx * 1.4f, 1.15f, 0.6f, 2.6f, 1.15f, 0.0f, 0.0f, false});
+                    objects.push_back({NpdObjType::Barrier, x + beat_dx * 1.4f, 1.15f, 0.6f, 2.6f, 1.15f, 0.0f, 0.0f, false, x + beat_dx * 1.4f, 0.0f});
                 }
             } else if (in_grav_zone) {
-                // Inverted Ceiling Reactor: Top Plasma Pylons + Inverted Super Pads
-                objects.push_back({NpdObjType::SpikeTop, x, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false});
-                if (r > 0.65f) {
-                    objects.push_back({NpdObjType::SpikeTop, x + 1.25f, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false});
+                objects.push_back({NpdObjType::SpikeTop, x, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false, x, 0.0f});
+                add_crystal_arc(x - 1.5f, 2.8f, 1.9f, 3, 1.4f);
+                if (r > 0.62f) {
+                    objects.push_back({NpdObjType::PatrolDrone, x + beat_dx * 1.1f, 2.4f, 1.2f, 0.8f, 2.4f, 1.1f, 2.8f, false, x + beat_dx * 1.1f, r * 6.28f});
                 }
             } else {
-                // Ground Cyber-Core Action-Rhythm Set-Pieces!
                 if (m.has_boss && boss_nodes_placed < boss_max_hp && x > act2_x + boss_nodes_placed * (course_len * 0.11f)) {
-                    // Boss Counter-Strike Resonance Node (Phase Dash through to damage Boss!)
-                    objects.push_back({NpdObjType::BossNode, x, 1.2f, 0.8f, 2.6f, 1.2f, 0.0f, 0.0f, false});
+                    objects.push_back({NpdObjType::BossNode, x, 1.2f, 0.8f, 2.6f, 1.2f, 0.0f, 0.0f, false, x, 0.0f});
                     boss_nodes_placed++;
-                } else if (m.has_barrier && r < 0.22f) {
-                    // Breakable Orange Laser Shield Barrier (Phase Dash Smash!)
-                    objects.push_back({NpdObjType::Barrier, x, 0.0f, 0.6f, 2.8f, 0.0f, 0.0f, 0.0f, false});
-                } else if (m.has_orb && r < 0.40f) {
-                    // Dual-Gimbal Golden Gyro Ring over twin plasma pylons
-                    objects.push_back({NpdObjType::Orb, x + 0.6f, 3.05f, 1.4f, 1.4f, 3.05f, 0.0f, 0.0f, false});
-                    objects.push_back({NpdObjType::Spike, x, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false});
-                    objects.push_back({NpdObjType::Spike, x + 1.25f, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false});
-                } else if (r < 0.58f) {
-                    // Hydraulic Golden Catapult (or Super Slam Pad) over triple pylons!
-                    NpdObjType ptype = (m.has_slam_pad && r > 0.49f) ? NpdObjType::SuperPad : NpdObjType::Pad;
-                    objects.push_back({ptype, x, 0.0f, 1.5f, 0.35f, 0.0f, 0.0f, 0.0f, false});
-                    objects.push_back({NpdObjType::Spike, x + 3.0f, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false});
-                    objects.push_back({NpdObjType::Spike, x + 4.25f, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false});
-                    x += beat_dx * 1.4f;
-                } else if (r < 0.78f) {
-                    // High Maglev Deck (requires Long-Hold Ion Boost Jump!)
-                    float h = (m.id == 1 && x < act2_x) ? 1.35f : 2.05f;
-                    objects.push_back({NpdObjType::Block, x, 0.0f, 4.8f, h, 0.0f, 0.0f, 0.0f, false});
-                    x += 4.2f;
-                } else if (m.has_laser_gate && r > 0.90f) {
-                    // Rhythmic BPM Pulsing Laser Gate
-                    objects.push_back({NpdObjType::LaserGate, x, 0.0f, 0.6f, 2.8f, 0.0f, 0.0f, m.bpm / 60.0f, false});
-                } else {
-                    // Crisp Short-Hop Single or Double Plasma Pylon
-                    objects.push_back({NpdObjType::Spike, x, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false});
-                    if (m.stars >= 2 && r > 0.84f) {
-                        objects.push_back({NpdObjType::Spike, x + 1.25f, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false});
+                } else if (m.has_barrier && r < 0.14f) {
+                    // Breakable Laser Shield + Double-Jump bonus crystal ribbon behind it!
+                    objects.push_back({NpdObjType::Barrier, x, 0.0f, 0.6f, 2.8f, 0.0f, 0.0f, 0.0f, false, x, 0.0f});
+                    add_crystal_arc(x + 1.5f, 1.5f, 3.4f, 4, 1.2f);
+                } else if (r < 0.27f) {
+                    // Swinging Plasma Mace Pendulum + low/high crystal decision!
+                    objects.push_back({NpdObjType::Pendulum, x, 2.2f, 1.2f, 1.2f, 5.85f, 0.65f + m.stars * 0.03f, 2.3f + m.stars * 0.18f, false, x, r * 6.28f});
+                    add_crystal_arc(x - 1.8f, 1.2f, 2.6f, 4, 1.2f);
+                } else if (r < 0.39f) {
+                    // Beat-Synced Hydraulic Crusher Pillar descending from overhead gantry!
+                    objects.push_back({NpdObjType::Crusher, x, 2.6f, 1.6f, 2.8f, 5.75f, 2.75f, m.bpm / 60.0f, false, x, (setpiece_idx & 1) ? 3.14159f : 0.0f});
+                    add_crystal_arc(x - 1.8f, 1.1f, 2.2f, 4, 1.2f);
+                } else if (r < 0.51f) {
+                    // Rail-Sliding Patrol Laser Turret (moves horizontally along glowing rail!)
+                    objects.push_back({NpdObjType::HoverSpike, x, 0.0f, 1.0f, 1.35f, 0.0f, 1.95f, 2.1f + m.stars * 0.16f, false, x, r * 6.28f});
+                    add_crystal_arc(x - 2.0f, 1.5f, 3.3f, 4, 1.35f);
+                } else if (r < 0.63f) {
+                    // Hovering Winged Patrol Drone + optional Golden Gyro Orb above!
+                    objects.push_back({NpdObjType::PatrolDrone, x, 2.25f, 1.2f, 0.8f, 2.25f, 1.10f, 2.6f + m.stars * 0.15f, false, x, r * 6.28f});
+                    if (m.has_orb) {
+                        objects.push_back({NpdObjType::Orb, x + 0.5f, 3.85f, 1.4f, 1.4f, 3.85f, 0.0f, 0.0f, false, x + 0.5f, 0.0f});
                     }
+                    add_crystal_arc(x - 1.5f, 1.0f, 1.4f, 3, 1.4f);
+                } else if (r < 0.75f) {
+                    // Gliding Maglev Sky-Platform (Vertical Moving Elevator Deck!) + crystal trail
+                    objects.push_back({NpdObjType::MovingBlock, x, 1.75f, 4.8f, 0.58f, 1.75f, 0.82f, 2.0f + m.stars * 0.12f, false, x, r * 6.28f});
+                    add_crystal_arc(x + 0.6f, 2.8f, 4.1f, 4, 1.15f);
+                    x += 4.2f;
+                } else if (r < 0.86f) {
+                    // Hydraulic Golden Catapult over twin plasma turrets + soaring double-jump crystal arc!
+                    NpdObjType ptype = (m.has_slam_pad && r > 0.80f) ? NpdObjType::SuperPad : NpdObjType::Pad;
+                    objects.push_back({ptype, x, 0.0f, 1.5f, 0.35f, 0.0f, 0.0f, 0.0f, false, x, 0.0f});
+                    objects.push_back({NpdObjType::Spike, x + 3.0f, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false, x + 3.0f, 0.0f});
+                    objects.push_back({NpdObjType::Spike, x + 4.35f, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false, x + 4.35f, 0.0f});
+                    add_crystal_arc(x + 1.4f, 2.4f, 4.3f, 5, 1.25f);
+                    x += beat_dx * 1.4f;
+                } else if (m.has_laser_gate && r > 0.93f) {
+                    objects.push_back({NpdObjType::LaserGate, x, 0.0f, 0.6f, 2.8f, 0.0f, 0.0f, m.bpm / 60.0f, false, x, 0.0f});
+                } else {
+                    // Classic High Maglev Deck + static plasma turret guard
+                    float h = (m.id == 1 && x < act2_x) ? 1.45f : 2.10f;
+                    objects.push_back({NpdObjType::Block, x, 0.0f, 4.8f, h, 0.0f, 0.0f, 0.0f, false, x, 0.0f});
+                    add_crystal_arc(x + 0.6f, h + 0.85f, h + 1.65f, 4, 1.1f);
+                    x += 4.2f;
                 }
             }
             x += beat_dx * spacing_beats;
@@ -408,11 +509,22 @@ public:
 
     void trigger_dash(Physics3DWorld* phys) {
         if (dead || dash_cd > 0.0f || dash_timer > 0.0f) return;
-        dash_timer = 0.19f;
+        bool on_beat = is_on_beat();
+        dash_timer = on_beat ? 0.22f : 0.19f;
         dash_cd = 1.15f;
         pvy = 0.0f;
         slamming = false;
-        sfx_queue.push_back({"sfx_dash", 0.85f, 1.25f});
+        sfx_queue.push_back({"sfx_dash", 0.85f, on_beat ? 1.38f : 1.25f});
+        if (on_beat) {
+            perfect_beats++;
+            combo = std::min(8, combo + 1);
+            score += 120 * combo;
+            beat_flash_timer = 0.32f;
+            sfx_queue.push_back({"sfx_beat_perfect", 0.68f, 1.0f});
+            emit_shock_ring(px, py, 0.0f, 1.95f, 1.0f, 0.82f, 0.08f, 0.34f);
+            banner = "PERFECT BEAT DASH! x" + std::to_string(combo);
+            banner_timer = 0.95f;
+        }
         emit_burst(px, py, 0.0f, 1.0f, 0.65f, 0.05f, 24, 9.0f, 0.14f, 0.42f, -2.0f);
         if (phys && jolt_piston_body != 0xFFFFFFFFu) {
             phys->impulse_body(jolt_piston_body, {0.0f, 220.0f, 0.0f});
@@ -424,11 +536,26 @@ public:
         slamming = true;
         pvy = -26.0f * grav;
         jump_hold_timer = 0.0f;
+        jump_holding_active = false;
         sfx_queue.push_back({"sfx_ground_slam", 0.78f, 1.15f});
     }
 
     void kill_player(Physics3DWorld* phys) {
-        if (dead) return;
+        if (dead || invuln_timer > 0.0f) return;
+        // Emerald Aegis Shield absorbs 1 fatal crash with dramatic hitstop + invulnerability!
+        if (has_shield) {
+            has_shield = false;
+            invuln_timer = 1.15f;
+            hitstop_timer = 0.045f;
+            shake = 0.30f;
+            air_jumps_left = 1; // Bonus recovery air jump!
+            sfx_queue.push_back({"sfx_shield_break", 0.95f, 1.0f});
+            emit_shock_ring(px, py, 0.0f, 2.65f, 0.10f, 0.98f, 0.58f, 0.45f);
+            emit_burst(px, py, 0.0f, 0.10f, 0.98f, 0.58f, 44, 10.5f, 0.15f, 0.52f, -8.0f);
+            banner = "AEGIS SHIELD ABSORBED HIT! (+AIR JUMP)";
+            banner_timer = 1.4f;
+            return;
+        }
         dead = true;
         dead_timer = 0.35f;
         shake = 0.34f;
@@ -463,12 +590,63 @@ public:
         if (jump_buffer > 0.0f) jump_buffer = std::max(0.0f, jump_buffer - dt);
         if (dash_cd > 0.0f) dash_cd = std::max(0.0f, dash_cd - dt);
         if (banner_timer > 0.0f) banner_timer = std::max(0.0f, banner_timer - dt);
+        if (djump_spin_timer > 0.0f) djump_spin_timer = std::max(0.0f, djump_spin_timer - dt);
+        if (invuln_timer > 0.0f) invuln_timer = std::max(0.0f, invuln_timer - dt);
+        if (magnet_timer > 0.0f) magnet_timer = std::max(0.0f, magnet_timer - dt);
+        if (beat_flash_timer > 0.0f) beat_flash_timer = std::max(0.0f, beat_flash_timer - dt);
 
-        // Update moving saws
+        // Animate ALL dynamic moving 3D obstacles + Hyper-Magnet crystal attraction!
+        const float bp = current_beat_phase();
         for (auto& o : objects) {
+            if (o.x < px - 18.0f || o.x > px + 62.0f) continue;
             if (o.type == NpdObjType::Saw && o.amp > 0.01f) {
-                o.y = o.base_y + std::sin(elapsed * o.freq + o.x * 0.25f) * o.amp;
+                o.y = o.base_y + std::sin(elapsed * o.freq + o.phase) * o.amp;
+            } else if (o.type == NpdObjType::HoverSpike) {
+                // Smooth rail-sliding patrol laser turret!
+                o.x = o.base_x + std::sin(elapsed * o.freq + o.phase) * o.amp;
+            } else if (o.type == NpdObjType::PatrolDrone) {
+                // Hovering winged security interceptor drone bobbing in patrol altitude + micro-sway
+                o.y = o.base_y + std::sin(elapsed * o.freq + o.phase) * o.amp;
+                o.x = o.base_x + std::cos(elapsed * o.freq * 0.7f + o.phase) * 0.75f;
+            } else if (o.type == NpdObjType::MovingBlock) {
+                // Smoothly gliding vertical maglev sky-platform
+                o.y = o.base_y + std::sin(elapsed * o.freq + o.phase) * o.amp;
+            } else if (o.type == NpdObjType::Crusher) {
+                // Beat-synced hydraulic crusher: slams down sharply on strong beat, retracts cleanly on offbeat!
+                float cyc = std::sin(elapsed * o.freq * 3.14159f + o.phase);
+                float slam_u = std::clamp((cyc + 0.15f) * 1.45f, 0.0f, 1.0f);
+                o.y = o.base_y - slam_u * o.amp; // Bottom face of crusher head!
+            } else if (o.type == NpdObjType::Pendulum) {
+                // Swinging plasma mace pendulum hanging from gantry pivot (base_x, base_y=5.85) with L=3.65m!
+                float th = std::sin(elapsed * o.freq + o.phase) * o.amp;
+                const float L = 3.65f;
+                o.x = o.base_x + std::sin(th) * L;
+                o.y = o.base_y - std::cos(th) * L;
+            } else if (o.type == NpdObjType::Crystal && !o.flag && magnet_timer > 0.0f) {
+                // Hyper-Magnet pulls all nearby Pulse Crystals directly into Aegis-IX!
+                float dx = px - o.x;
+                float dy = py - o.y;
+                float dist = std::hypot(dx, dy);
+                if (dist < 7.8f && dist > 0.05f) {
+                    float pull = 28.0f * dt;
+                    o.x += (dx / dist) * pull;
+                    o.y += (dy / dist) * pull;
+                }
             }
+        }
+        (void)bp;
+
+        // Update expanding 3D shockwave torus rings
+        for (size_t i = 0; i < shock_rings.size(); ) {
+            auto& sr = shock_rings[i];
+            sr.life -= dt;
+            if (sr.life <= 0.0f) {
+                shock_rings.erase(shock_rings.begin() + static_cast<ptrdiff_t>(i));
+                continue;
+            }
+            float u = 1.0f - (sr.life / std::max(sr.max_life, 0.01f));
+            sr.r = 0.25f + (sr.max_r - 0.25f) * (1.0f - (1.0f - u) * (1.0f - u));
+            ++i;
         }
 
         // Update 3D particles with wet highway bounce
@@ -504,17 +682,19 @@ public:
         px += cur_spd * dt;
         if (dash_timer > 0.0f) dash_timer -= dt;
 
-        // Critically damped mechanical wing petal flare
-        float tgt_flare = (dash_timer > 0.0f) ? 1.7f : (grounded ? 0.0f : (is_high_jumping ? 1.35f : 0.45f));
-        wing_flare_spring.update(tgt_flare, dt, 7.5f, 0.72f);
+        // Critically damped mechanical wing petal flare (pops wide on double jump & dash!)
+        float tgt_flare = (dash_timer > 0.0f) ? 1.8f :
+                          (djump_spin_timer > 0.0f ? 1.65f :
+                          (grounded ? 0.0f : (is_high_jumping ? 1.35f : 0.45f)));
+        wing_flare_spring.update(tgt_flare, dt, 7.8f, 0.70f);
 
         // Continuous plasma exhaust particles
-        float pr = (dash_timer > 0.0f) ? 1.0f : (is_high_jumping ? 1.0f : (grav > 0.0f ? 0.0f : 1.0f));
-        float pg = (dash_timer > 0.0f) ? 0.45f : (is_high_jumping ? 0.82f : (grav > 0.0f ? 0.95f : 0.14f));
-        float pb = (dash_timer > 0.0f) ? 0.05f : (is_high_jumping ? 0.08f : (grav > 0.0f ? 1.0f : 0.56f));
+        float pr = (dash_timer > 0.0f) ? 1.0f : (double_jumped ? 1.0f : (is_high_jumping ? 1.0f : (grav > 0.0f ? 0.0f : 1.0f)));
+        float pg = (dash_timer > 0.0f) ? 0.45f : (double_jumped ? 0.85f : (is_high_jumping ? 0.82f : (grav > 0.0f ? 0.95f : 0.14f)));
+        float pb = (dash_timer > 0.0f) ? 0.05f : (double_jumped ? 0.12f : (is_high_jumping ? 0.08f : (grav > 0.0f ? 1.0f : 0.56f)));
         emit_particle(px - 0.5f, py + (rand01() - 0.5f) * 0.2f, (rand01() - 0.5f) * 0.3f,
                       -cur_spd * 0.3f, (rand01() - 0.5f) * 1.8f, (rand01() - 0.5f) * 1.4f,
-                      pr, pg, pb, is_high_jumping ? 0.14f : 0.10f, 0.26f, -3.0f);
+                      pr, pg, pb, (is_high_jumping || double_jumped) ? 0.14f : 0.10f, 0.26f, -3.0f);
 
         if (dash_timer <= 0.0f) {
             if (!ship_mode) {
@@ -523,23 +703,59 @@ public:
 
                 // Strictly edge-triggered takeoff via jump_buffer (holding [A] after landing NEVER auto-hops!)
                 if (jump_buffer > 0.0f && (grounded || coyote_timer > 0.0f)) {
-                    // Snappy Short-Hop takeoff velocity!
-                    pvy = 11.4f * grav;
+                    bool on_beat = is_on_beat();
+                    pvy = (on_beat ? 11.8f : 11.4f) * grav;
                     grounded = false;
                     coyote_timer = 0.0f;
                     jump_hold_timer = 0.20f;
                     jump_holding_active = in.jump_down;
                     is_high_jumping = false;
+                    double_jumped = false;
                     slamming = false;
                     jump_buffer = 0.0f;
-                    sfx_queue.push_back({"sfx_slash", 0.55f, 1.35f});
+                    sfx_queue.push_back({"sfx_slash", 0.55f, on_beat ? 1.48f : 1.35f});
+                    if (on_beat) {
+                        perfect_beats++;
+                        score += 80 * combo;
+                        beat_flash_timer = 0.24f;
+                        sfx_queue.push_back({"sfx_beat_perfect", 0.52f, 1.0f});
+                        emit_shock_ring(px, py - 0.32f * grav, 0.0f, 1.35f, 1.0f, 0.84f, 0.10f, 0.30f);
+                    }
                     emit_burst(px, py - 0.35f * grav, 0.0f, 0.0f, 0.96f, 1.0f, 14, 5.2f, 0.11f, 0.32f, -14.0f);
+                } else if (jump_buffer > 0.0f && !grounded && coyote_timer <= 0.0f && air_jumps_left > 0) {
+                    // SCHEME A: TACTICAL JET DOUBLE JUMP (Velocity Reset + 360 Spin + 3D Shockwave Ring + Beat Sync!)
+                    bool on_beat = is_on_beat();
+                    air_jumps_left--;
+                    pvy = (on_beat ? 15.2f : 13.8f) * grav; // Clean Velocity Reset (consistent arc from rise OR fall!)
+                    jump_hold_timer = 0.09f;                // Slight hold control on 2nd jump apex
+                    jump_holding_active = in.jump_down;
+                    is_high_jumping = on_beat;
+                    double_jumped = true;
+                    djump_spin_timer = 0.30f;               // Flashy 360-deg aerial spin!
+                    slamming = false;
+                    jump_buffer = 0.0f;
+                    sfx_queue.push_back({"sfx_double_jump", 0.88f, on_beat ? 1.18f : 1.0f});
+                    if (on_beat) {
+                        perfect_beats++;
+                        combo = std::min(8, combo + 1);
+                        score += 150 * combo;
+                        beat_flash_timer = 0.34f;
+                        sfx_queue.push_back({"sfx_beat_perfect", 0.72f, 1.15f});
+                        emit_shock_ring(px, py - 0.25f * grav, 0.0f, 2.25f, 1.0f, 0.84f, 0.08f, 0.38f);
+                        emit_burst(px, py - 0.25f * grav, 0.0f, 1.0f, 0.84f, 0.08f, 30, 8.2f, 0.14f, 0.42f, -8.0f);
+                        banner = "PERFECT BEAT DOUBLE JUMP! x" + std::to_string(combo);
+                        banner_timer = 1.0f;
+                    } else {
+                        emit_shock_ring(px, py - 0.25f * grav, 0.0f, 1.75f, 0.08f, 0.96f, 1.0f, 0.34f);
+                        emit_burst(px, py - 0.25f * grav, 0.0f, 0.08f, 0.96f, 1.0f, 22, 6.8f, 0.13f, 0.38f, -10.0f);
+                    }
                 }
+
                 // Long-Hold Ion Boosted High Jump (active ONLY for the current jump, cleared on release or landing!)
                 if (jump_holding_active && in.jump_down && jump_hold_timer > 0.0f && !grounded && !slamming) {
                     jump_hold_timer -= dt;
-                    pvy += 32.0f * grav * dt;
-                    if (jump_hold_timer < 0.13f && !is_high_jumping) {
+                    pvy += (double_jumped ? 14.0f : 32.0f) * grav * dt;
+                    if (!double_jumped && jump_hold_timer < 0.13f && !is_high_jumping) {
                         is_high_jumping = true;
                         sfx_queue.push_back({"sfx_pickup", 0.65f, 1.3f});
                         emit_burst(px, py - 0.3f * grav, 0.0f, 1.0f, 0.80f, 0.05f, 18, 6.0f, 0.13f, 0.36f, -8.0f);
@@ -551,7 +767,8 @@ public:
                 pvy -= 48.0f * grav * dt;
                 py += pvy * dt;
                 if (!grounded) {
-                    prot += (is_high_jumping ? 7.8f : 5.2f) * grav * dt;
+                    float spin_v = (djump_spin_timer > 0.0f) ? 21.0f : (is_high_jumping ? 7.8f : 5.2f);
+                    prot += spin_v * grav * dt;
                 } else {
                     float snap = std::round(prot / 1.5707963f) * 1.5707963f;
                     prot += (snap - prot) * std::min(1.0f, dt * 24.0f);
@@ -572,9 +789,11 @@ public:
             if (grav > 0.0f) {
                 if (!prev_grounded && slamming) {
                     shake = 0.22f;
+                    emit_shock_ring(px, 0.14f, 0.0f, 2.2f, 0.0f, 0.96f, 1.0f, 0.36f);
                     emit_burst(px, 0.12f, 0.0f, 0.0f, 0.96f, 1.0f, 28, 8.5f, 0.13f, 0.38f, -8.0f);
                 }
                 pvy = 0.0f; grounded = true; slamming = false; is_high_jumping = false;
+                double_jumped = false; air_jumps_left = 1;
                 jump_hold_timer = 0.0f; jump_holding_active = false;
             } else if (ship_mode) {
                 pvy = std::max(0.0f, pvy);
@@ -584,15 +803,16 @@ public:
             py = kTrackH;
             if (grav < 0.0f) {
                 pvy = 0.0f; grounded = true; slamming = false; is_high_jumping = false;
+                double_jumped = false; air_jumps_left = 1;
                 jump_hold_timer = 0.0f; jump_holding_active = false;
             } else if (ship_mode) {
                 pvy = std::min(0.0f, pvy);
             }
         }
 
-        // Collisions against active window of objects
+        // Collisions against active window of objects, moving hazards & 4 collectible rewards!
         for (auto& o : objects) {
-            if (o.x < px - 6.0f || o.x > px + 8.0f) continue;
+            if (o.x < px - 7.0f || o.x > px + 9.0f) continue;
 
             if (o.type == NpdObjType::RelayGate && !o.flag && px >= o.x) {
                 o.flag = true;
@@ -601,38 +821,77 @@ public:
                 emit_burst(o.x, py, 0.0f, 0.1f, 0.96f, 0.6f, 34, 8.0f, 0.14f, 0.5f, -4.0f);
                 banner = "RELAY CHECKPOINT REACHED!";
                 banner_timer = 1.6f;
-            } else if (o.type == NpdObjType::Shard && !o.flag && std::hypot(px - o.x, py - o.y) < 1.2f) {
+            } else if (o.type == NpdObjType::Crystal && !o.flag && std::hypot(px - o.x, py - o.y) < 1.15f) {
+                // Reward 1: Pulse Crystal (rising pentatonic chime + score + combo!)
+                o.flag = true;
+                crystals_collected++;
+                score += 60 * combo;
+                if ((crystals_collected % 6) == 0) combo = std::min(8, combo + 1);
+                float scale_pitch = 0.95f + static_cast<float>(crystals_collected % 5) * 0.12f;
+                sfx_queue.push_back({"sfx_crystal", 0.58f, scale_pitch});
+                emit_burst(o.x, o.y, 0.0f, 0.08f, 0.96f, 1.0f, 12, 5.2f, 0.11f, 0.32f, -4.0f);
+            } else if (o.type == NpdObjType::Shard && !o.flag && std::hypot(px - o.x, py - o.y) < 1.25f) {
+                // Reward 2: Gold Beat Shard (3 per stage mastery reward!)
                 o.flag = true;
                 shards_collected++;
                 combo = std::min(8, combo + 1);
                 score += 250 * combo;
-                sfx_queue.push_back({"sfx_pickup", 0.85f, 1.4f});
+                sfx_queue.push_back({"sfx_beat_perfect", 0.90f, 1.2f});
+                emit_shock_ring(o.x, o.y, 0.0f, 2.0f, 1.0f, 0.84f, 0.10f, 0.38f);
                 emit_burst(o.x, o.y, 0.0f, 1.0f, 0.82f, 0.08f, 26, 7.0f, 0.14f, 0.45f, -4.0f);
+                banner = "GOLD BEAT SHARD " + std::to_string(shards_collected) + " / 3!";
+                banner_timer = 1.3f;
+            } else if (o.type == NpdObjType::ShieldPickup && !o.flag && std::hypot(px - o.x, py - o.y) < 1.30f) {
+                // Reward 3: Emerald Aegis Shield Core (absorbs 1 fatal impact!)
+                o.flag = true;
+                has_shield = true;
+                score += 200 * combo;
+                sfx_queue.push_back({"sfx_overdrive", 0.80f, 1.35f});
+                emit_shock_ring(o.x, o.y, 0.0f, 2.1f, 0.10f, 0.98f, 0.58f, 0.42f);
+                emit_burst(o.x, o.y, 0.0f, 0.10f, 0.98f, 0.58f, 28, 7.5f, 0.14f, 0.45f, -3.0f);
+                banner = "AEGIS QUANTUM SHIELD ONLINE!";
+                banner_timer = 1.4f;
+            } else if (o.type == NpdObjType::MagnetPickup && !o.flag && std::hypot(px - o.x, py - o.y) < 1.30f) {
+                // Reward 4: Violet-Gold Hyper-Magnet Core (6.5s crystal pull + instant Dash reset + 2x Overdrive!)
+                o.flag = true;
+                magnet_timer = 6.5f;
+                dash_cd = 0.0f;
+                air_jumps_left = 1;
+                combo = std::min(8, combo + 2);
+                score += 300 * combo;
+                sfx_queue.push_back({"sfx_beat_perfect", 0.88f, 1.05f});
+                emit_shock_ring(o.x, o.y, 0.0f, 2.3f, 0.92f, 0.25f, 1.0f, 0.42f);
+                emit_burst(o.x, o.y, 0.0f, 0.92f, 0.25f, 1.0f, 32, 8.2f, 0.14f, 0.48f, -3.0f);
+                banner = "HYPER-MAGNET OVERDRIVE + DASH RESET!";
+                banner_timer = 1.5f;
             } else if ((o.type == NpdObjType::Barrier || o.type == NpdObjType::BossNode) && !o.flag &&
                        std::fabs(px - o.x) < 0.78f && py > o.y && py < o.y + o.h) {
                 if (dash_timer > 0.0f) {
                     o.flag = true;
-                    dash_cd = 0.0f; // Instant Dash Reset!
+                    dash_cd = 0.0f;      // Instant Dash Reset!
+                    air_jumps_left = 1;  // Scheme A: Instant Double-Jump Refresh on Shield Break!
                     hitstop_timer = 0.038f;
                     shake = 0.28f;
                     combo = std::min(8, combo + 1);
                     score += 500 * combo;
                     if (o.type == NpdObjType::BossNode && boss_hp > 0) boss_hp--;
                     sfx_queue.push_back({"sfx_hit_heavy", 0.95f, 1.15f});
+                    emit_shock_ring(o.x, py, 0.0f, 2.5f, 1.0f, 0.52f, 0.05f, 0.40f);
                     emit_burst(o.x, py, 0.0f, 1.0f, 0.45f, 0.04f, 52, 11.5f, 0.15f, 0.55f, -14.0f);
                     if (phys) phys->spawn_debris_burst(o.x, py, 0.0f, 10, 1.0f, 0.48f, 0.06f, 2.6f, 10.5f, 0.14f);
-                    banner = (o.type == NpdObjType::BossNode) ? "BOSS CORE COUNTER-STRIKE!" : "SHIELD BREAK · DASH RESET!";
+                    banner = (o.type == NpdObjType::BossNode) ? "BOSS CORE STRIKE · AIR JUMP RESET!" : "SHIELD BREAK · DASH & AIR JUMP RESET!";
                     banner_timer = 1.4f;
                 } else {
                     kill_player(phys);
                 }
-            } else if (o.type == NpdObjType::Block) {
+            } else if (o.type == NpdObjType::Block || o.type == NpdObjType::MovingBlock) {
                 if (px + 0.42f > o.x && px - 0.42f < o.x + o.w) {
                     float top = o.y + o.h + 0.52f;
-                    if (pvy <= 0.0f && py >= top - 0.65f && py <= top + 0.35f) {
+                    if (pvy <= 0.0f && py >= top - 0.72f && py <= top + 0.40f) {
                         py = top; pvy = 0.0f; grounded = true; is_high_jumping = false; slamming = false;
+                        double_jumped = false; air_jumps_left = 1;
                         jump_hold_timer = 0.0f; jump_holding_active = false;
-                    } else if (py < top - 0.65f && py + 0.4f > o.y && dash_timer <= 0.0f) {
+                    } else if (o.type == NpdObjType::Block && py < top - 0.72f && py + 0.4f > o.y && dash_timer <= 0.0f) {
                         kill_player(phys);
                     }
                 }
@@ -642,24 +901,30 @@ public:
                 pvy = boost * grav;
                 grounded = false;
                 is_high_jumping = true;
+                double_jumped = false;
+                air_jumps_left = 1; // Scheme A: Boost pad refreshes Double Jump!
                 slamming = false;
                 sfx_queue.push_back({"sfx_overdrive", 0.72f, 1.35f});
+                emit_shock_ring(o.x, 0.35f, 0.0f, 1.85f, 1.0f, 0.82f, 0.08f, 0.35f);
                 emit_burst(o.x, 0.35f, 0.0f, 1.0f, 0.80f, 0.05f, 32, 8.5f, 0.14f, 0.48f, -12.0f);
                 if (phys && jolt_piston_body != 0xFFFFFFFFu) {
                     phys->impulse_body(jolt_piston_body, {0.0f, 360.0f, 0.0f});
                 }
             } else if (o.type == NpdObjType::Orb && !o.flag &&
-                       std::hypot(px - o.x, py - o.y) < 1.42f && jump_buffer > 0.0f) {
+                       std::hypot(px - o.x, py - o.y) < 1.48f && jump_buffer > 0.0f) {
                 o.flag = true;
                 pvy = 15.8f * grav;
                 grounded = false;
                 is_high_jumping = true;
+                double_jumped = false;
+                air_jumps_left = 1; // Scheme A: Golden Gyro Orb refreshes Double Jump!
                 jump_buffer = 0.0f;
                 jump_hold_timer = 0.10f;
                 jump_holding_active = in.jump_down;
                 sfx_queue.push_back({"sfx_pickup", 0.8f, 1.5f});
+                emit_shock_ring(o.x, o.y, 0.0f, 1.9f, 1.0f, 0.84f, 0.08f, 0.34f);
                 emit_burst(o.x, o.y, 0.0f, 1.0f, 0.82f, 0.05f, 36, 8.5f, 0.14f, 0.46f, -6.0f);
-            } else if (o.type == NpdObjType::Spike && dash_timer <= 0.0f &&
+            } else if ((o.type == NpdObjType::Spike || o.type == NpdObjType::HoverSpike) && dash_timer <= 0.0f &&
                        std::fabs(px - o.x) < 0.50f && py < 1.30f) {
                 kill_player(phys);
             } else if (o.type == NpdObjType::SpikeTop && dash_timer <= 0.0f &&
@@ -667,6 +932,15 @@ public:
                 kill_player(phys);
             } else if (o.type == NpdObjType::Saw && dash_timer <= 0.0f &&
                        std::hypot(px - o.x, py - o.y) < 1.22f) {
+                kill_player(phys);
+            } else if (o.type == NpdObjType::Pendulum && dash_timer <= 0.0f &&
+                       std::hypot(px - o.x, py - o.y) < 0.92f) {
+                kill_player(phys);
+            } else if (o.type == NpdObjType::PatrolDrone && dash_timer <= 0.0f &&
+                       std::fabs(px - o.x) < 0.82f && std::fabs(py - o.y) < 0.62f) {
+                kill_player(phys);
+            } else if (o.type == NpdObjType::Crusher && dash_timer <= 0.0f &&
+                       std::fabs(px - o.x) < (o.w * 0.46f + 0.35f) && py > (o.y - 0.38f)) {
                 kill_player(phys);
             } else if (o.type == NpdObjType::LaserGate && dash_timer <= 0.0f &&
                        std::fabs(px - o.x) < 0.45f) {
@@ -679,17 +953,17 @@ public:
                 banner = "STARGATE · VALKYRIE TWIN-WING JET!";
                 banner_timer = 1.8f;
             } else if (o.type == NpdObjType::PortalCube && std::fabs(px - o.x) < 0.9f && ship_mode) {
-                ship_mode = false; grav = 1.0f;
+                ship_mode = false; grav = 1.0f; air_jumps_left = 1;
                 sfx_queue.push_back({"sfx_pickup", 0.78f, 1.0f});
                 emit_burst(o.x, py, 0.0f, 0.0f, 0.96f, 1.0f, 32, 8.0f, 0.14f, 0.46f, -2.0f);
             } else if (o.type == NpdObjType::PortalGrav && std::fabs(px - o.x) < 0.9f && grav > 0.0f) {
-                grav = -1.0f; pvy = 5.0f; grounded = false;
+                grav = -1.0f; pvy = 5.0f; grounded = false; air_jumps_left = 1;
                 sfx_queue.push_back({"sfx_overdrive", 0.85f, 1.3f});
                 emit_burst(o.x, py, 0.0f, 1.0f, 0.14f, 0.56f, 44, 9.5f, 0.15f, 0.52f, 0.0f);
                 banner = "ANTI-GRAV REACTOR · GRAVITY FLIP!";
                 banner_timer = 1.8f;
             } else if (o.type == NpdObjType::PortalGravNorm && std::fabs(px - o.x) < 0.9f && grav < 0.0f) {
-                grav = 1.0f; pvy = -5.0f; grounded = false;
+                grav = 1.0f; pvy = -5.0f; grounded = false; air_jumps_left = 1;
                 sfx_queue.push_back({"sfx_pickup", 0.8f, 1.1f});
                 emit_burst(o.x, py, 0.0f, 1.0f, 0.80f, 0.06f, 36, 8.5f, 0.14f, 0.46f, 0.0f);
             }
@@ -720,8 +994,8 @@ public:
             banner_timer = 1.6f;
         }
         if (in.jump_pressed) jump_buffer = 0.14f;
-        if (in.jump_released && !ship_mode && !grounded && pvy * grav > 3.2f && dash_timer <= 0.0f) {
-            pvy *= 0.48f; // Crisp Variable Short-Hop cutoff!
+        if (in.jump_released && !ship_mode && !grounded && pvy * grav > 3.2f && dash_timer <= 0.0f && !double_jumped) {
+            pvy *= 0.48f; // Crisp Variable Short-Hop cutoff on 1st jump!
             jump_hold_timer = 0.0f;
         }
         if (in.dash_pressed) trigger_dash(phys);
@@ -747,14 +1021,15 @@ public:
         fx_v.clear(); fx_i.clear();
 
         const auto& m = current_meta();
-        const float beat_f = elapsed * (bpm / 60.0f);
-        const float beat_pulse = std::exp(-(beat_f - std::floor(beat_f)) * 6.5f);
+        const float bp = current_beat_phase();
+        const float beat_pulse = std::exp(-bp * 5.8f); // Sample-accurate audio kick throb!
 
-        // Biome accent colors (crisp saturated OLED neon!)
-        Vec4f accent_em = {0.0f, 2.3f, 2.8f, 4.0f};
-        if (m.biome == 1) accent_em = {2.5f, 1.9f, 0.1f, 4.0f};
-        else if (m.biome == 3) accent_em = {2.7f, 0.22f, 1.5f, 4.0f};
-        else if (m.biome == 5) accent_em = {2.7f, 2.1f, 0.15f, 4.0f};
+        // Biome accent colors pulsing brightly with every kick drum!
+        const float bp_boost = 0.85f + beat_pulse * 0.55f;
+        Vec4f accent_em = {0.0f, 2.3f * bp_boost, 2.8f * bp_boost, 4.0f};
+        if (m.biome == 1) accent_em = {2.5f * bp_boost, 1.9f * bp_boost, 0.1f, 4.0f};
+        else if (m.biome == 3) accent_em = {2.7f * bp_boost, 0.22f * bp_boost, 1.5f * bp_boost, 4.0f};
+        else if (m.biome == 5) accent_em = {2.7f * bp_boost, 2.1f * bp_boost, 0.15f, 4.0f};
 
         const Vec4f titan_col  = {0.22f, 0.29f, 0.42f, 0.16f};
         const Vec4f pearl_col  = {0.42f, 0.50f, 0.64f, 0.14f};
@@ -768,33 +1043,29 @@ public:
         const Vec4f gold_em    = {2.9f, 2.1f, 0.04f, 4.0f};
         const Vec4f orange_em  = {3.4f, 0.98f, 0.03f, 4.0f};
         const Vec4f mag_em     = {3.1f, 0.12f, 1.5f, 4.0f};
-        const Vec4f emer_em    = {0.08f, 2.9f, 1.4f, 4.0f};
+        const Vec4f violet_em  = {2.6f, 0.35f, 3.6f, 4.0f};
+        const Vec4f emer_em    = {0.08f, 3.1f, 1.55f, 4.0f};
 
-        // 1. Sculpted Maglev Viaduct Highway Deck + Beveled Guardrails + Magnetic Induction Coils + Bridge Piers
+        // 1. Sculpted Maglev Viaduct Highway Deck + Beveled Guardrails + Beat-Synced Induction Coils + Bridge Piers
         mesh3d::push_obox(op_v, op_i, {px + 18.0f, -0.25f, 0.0f}, {56.0f, 0.25f, 3.25f}, {0,0,0},
                           {0.03f, 0.05f, 0.10f, 0.10f}, {0,0,0, 0.0f});
-        // Chamfered steel-carbon side curbs & under-viaduct girder spine
         mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f, -0.05f,  2.78f}, {56.0f, 0.19f, 0.34f}, 0.06f, {0,0,0}, gunmet_col, metal_mat);
         mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f, -0.05f, -2.78f}, {56.0f, 0.19f, 0.34f}, 0.06f, {0,0,0}, gunmet_col, metal_mat);
         mesh3d::push_obox(op_v, op_i, {px + 18.0f, -0.78f,  0.0f}, {56.0f, 0.28f, 1.65f}, {0,0,0}, carbon_col, metal_mat);
-        // Glowing neon maglev guide strips inset on curbs
-        mesh3d::push_obox(op_v, op_i, {px + 18.0f, 0.07f,  2.42f}, {56.0f, 0.055f, 0.09f}, {0,0,0}, {0.1f,0.92f,1.0f,0.1f}, accent_em);
-        mesh3d::push_obox(op_v, op_i, {px + 18.0f, 0.07f, -2.42f}, {56.0f, 0.055f, 0.09f}, {0,0,0}, {0.1f,0.92f,1.0f,0.1f}, accent_em);
-        // Periodic center-track magnetic induction plates & structural viaduct piers
+        mesh3d::push_obox(op_v, op_i, {px + 18.0f, 0.07f,  2.42f}, {56.0f, 0.055f + beat_pulse * 0.015f, 0.09f}, {0,0,0}, {0.1f,0.92f,1.0f,0.1f}, accent_em);
+        mesh3d::push_obox(op_v, op_i, {px + 18.0f, 0.07f, -2.42f}, {56.0f, 0.055f + beat_pulse * 0.015f, 0.09f}, {0,0,0}, {0.1f,0.92f,1.0f,0.1f}, accent_em);
         float coil0 = std::floor(px / 4.0f) * 4.0f;
         for (float kx = coil0 - 12.0f; kx <= coil0 + 52.0f; kx += 4.0f) {
             mesh3d::push_beveled_box(op_v, op_i, {kx, 0.02f, 0.0f}, {0.55f, 0.03f, 0.65f}, 0.015f, {0,0,0}, gunmet_col, metal_mat);
             mesh3d::push_obox(op_v, op_i, {kx, 0.052f, 0.0f}, {0.18f, 0.01f, 0.42f}, {0,0,0}, {0.1f,0.9f,1.0f,0.1f},
-                              {accent_em.x * 0.55f, accent_em.y * 0.55f, accent_em.z * 0.55f, 4.0f});
+                              {accent_em.x * (0.45f + beat_pulse * 0.45f), accent_em.y * (0.45f + beat_pulse * 0.45f), accent_em.z * (0.45f + beat_pulse * 0.45f), 4.0f});
         }
 
         // 2. Sculpted Cyber-Truss Overhead Gantries + Viaduct Bridge Piers + Glowing-Window Stepped Megacity
         float arch0 = std::floor(px / 15.0f) * 15.0f;
         for (float ax = arch0 - 15.0f; ax <= arch0 + 60.0f; ax += 15.0f) {
-            // Deep bridge support piers reaching down into the abyss
             mesh3d::push_beveled_box(op_v, op_i, {ax, -9.5f, -2.1f}, {0.48f, 8.8f, 0.48f}, 0.10f, {0,0,0}, carbon_col, metal_mat);
             mesh3d::push_beveled_box(op_v, op_i, {ax, -9.5f,  2.1f}, {0.48f, 8.8f, 0.48f}, 0.10f, {0,0,0}, carbon_col, metal_mat);
-            // Sculpted chamfered overhead gantry columns + chrome hydraulic conduits + angled corner gussets
             mesh3d::push_beveled_box(op_v, op_i, {ax, 3.05f, -3.15f}, {0.26f, 3.15f, 0.26f}, 0.06f, {0,0,0}, gunmet_col, metal_mat);
             mesh3d::push_beveled_box(op_v, op_i, {ax, 3.05f,  3.15f}, {0.26f, 3.15f, 0.26f}, 0.06f, {0,0,0}, gunmet_col, metal_mat);
             mesh3d::push_cylinder(op_v, op_i, {ax - 0.28f, 3.0f, -2.92f}, 0.06f, 0.06f, 3.0f, {0,0,0}, 8, chrome_col, metal_mat);
@@ -802,85 +1073,130 @@ public:
             mesh3d::push_beveled_box(op_v, op_i, {ax, 5.45f, -2.55f}, {0.20f, 0.65f, 0.18f}, 0.04f, {-0.75f, 0, 0}, titan_col, metal_mat);
             mesh3d::push_beveled_box(op_v, op_i, {ax, 5.45f,  2.55f}, {0.20f, 0.65f, 0.18f}, 0.04f, { 0.75f, 0, 0}, titan_col, metal_mat);
             mesh3d::push_beveled_box(op_v, op_i, {ax, 6.18f,  0.0f}, {0.34f, 0.24f, 3.55f}, 0.06f, {0,0,0}, titan_col, metal_mat);
-            mesh3d::push_obox(op_v, op_i, {ax, 5.88f, 0.0f}, {0.09f, 0.055f, 2.85f}, {0,0,0}, {0.1f,0.95f,1.0f,0.1f}, accent_em);
+            mesh3d::push_obox(op_v, op_i, {ax, 5.88f, 0.0f}, {0.09f + beat_pulse * 0.04f, 0.055f, 2.85f}, {0,0,0}, {0.1f,0.95f,1.0f,0.1f}, accent_em);
         }
-        // Multi-tiered stepped cyberpunk megatowers placed at z < -16.5 with matType=4 -> AUTO GLOWING WINDOWS in PBR shader!
         float city0 = std::floor(px / 7.5f) * 7.5f;
         for (float cx = city0 - 15.0f; cx <= city0 + 68.0f; cx += 7.5f) {
             int idx = std::abs(static_cast<int>(std::round(cx / 7.5f)));
-            float top_y = (5.8f + 7.2f * std::fabs(std::sin(idx * 1.43f + 0.5f))) * (0.94f + beat_pulse * 0.08f);
+            float top_y = (5.8f + 7.2f * std::fabs(std::sin(idx * 1.43f + 0.5f))) * (0.90f + beat_pulse * 0.14f);
             float bot_y = -20.0f;
             float hh = (top_y - bot_y) * 0.5f;
             float zpos = -17.5f - static_cast<float>(idx % 3) * 3.2f;
             float w = 1.65f + static_cast<float>(idx % 2) * 0.45f;
-            // Main tower shaft (matType=4 triggers procedural neon skyscraper windows!)
             mesh3d::push_obox(op_v, op_i, {cx, bot_y + hh, zpos}, {w, hh, w}, {0,0,0},
                               {0.05f, 0.07f, 0.14f, 0.32f}, city_mat);
-            // Stepped upper crown setback + glowing cornice + communications spire
             float crown_h = 1.4f + static_cast<float>(idx % 3) * 0.65f;
             mesh3d::push_beveled_box(op_v, op_i, {cx, top_y + crown_h * 0.5f, zpos}, {w * 0.66f, crown_h * 0.5f, w * 0.66f},
                                      0.12f, {0,0,0}, gunmet_col, metal_mat);
-            mesh3d::push_obox(op_v, op_i, {cx, top_y + 0.06f, zpos}, {w + 0.06f, 0.10f, w + 0.06f}, {0,0,0}, {0.15f,0.9f,1.0f,0.1f}, accent_em);
+            mesh3d::push_obox(op_v, op_i, {cx, top_y + 0.06f, zpos}, {w + 0.06f, 0.10f + beat_pulse * 0.04f, w + 0.06f}, {0,0,0}, {0.15f,0.9f,1.0f,0.1f}, accent_em);
             mesh3d::push_cylinder(op_v, op_i, {cx, top_y + crown_h + 1.3f, zpos}, 0.11f, 0.03f, 1.3f, {0,0,0}, 6, chrome_col, metal_mat);
             if ((idx % 2) == 0) {
-                mesh3d::push_ellipsoid(op_v, op_i, {cx, top_y + crown_h + 2.65f, zpos}, {0.16f, 0.16f, 0.16f}, {0,0,0}, 8, 5,
+                mesh3d::push_ellipsoid(op_v, op_i, {cx, top_y + crown_h + 2.65f, zpos}, {0.16f + beat_pulse * 0.06f, 0.16f + beat_pulse * 0.06f, 0.16f}, {0,0,0}, 8, 5,
                                        {1.0f, 0.1f, 0.2f, 0.1f}, crim_em);
             }
         }
 
-        // 3. High-Poly CAD-Grade 3D Cyber-Mecha Obstacles, Turrets, Portals & Cut-Gem Shards
+        // 3. High-Poly CAD-Grade Moving Obstacles, Rich 3D Shapes & 4 Collectible Reward Items!
         for (const auto& o : objects) {
             if (o.x < px - 14.0f || o.x > px + 52.0f) continue;
-            if (o.type == NpdObjType::Spike || o.type == NpdObjType::SpikeTop) {
-                // Sculpted Plasma Laser Emitter Turret: beveled plinth + 3-fin ribbed chrome heatsink + gold torus collar + faceted crystal lance!
+
+            if (o.type == NpdObjType::Spike || o.type == NpdObjType::SpikeTop || o.type == NpdObjType::HoverSpike) {
                 bool top = (o.type == NpdObjType::SpikeTop);
                 float base_y = top ? (kTrackH + 0.45f) : 0.0f;
                 Vec3f flip_rot = top ? Vec3f{3.14159f, 0.0f, 0.0f} : Vec3f{0.0f, 0.0f, 0.0f};
                 float dir = top ? -1.0f : 1.0f;
-                // Armored hex-beveled mounting socket + ribbed cooling fins (lathed profile)
+                // Rail-Sliding HoverSpike displays a glowing recessed horizontal guide rail + sliding chrome carriage!
+                if (o.type == NpdObjType::HoverSpike) {
+                    mesh3d::push_beveled_box(op_v, op_i, {o.base_x, 0.04f, 0.0f}, {o.amp + 0.72f, 0.04f, 0.52f}, 0.015f, {0,0,0}, carbon_col, metal_mat);
+                    mesh3d::push_obox(op_v, op_i, {o.base_x, 0.085f,  0.44f}, {o.amp + 0.65f, 0.02f, 0.04f}, {0,0,0}, {1,0.4,0.1,0.1f}, orange_em);
+                    mesh3d::push_obox(op_v, op_i, {o.base_x, 0.085f, -0.44f}, {o.amp + 0.65f, 0.02f, 0.04f}, {0,0,0}, {1,0.4,0.1,0.1f}, orange_em);
+                }
                 static constexpr float base_r[8] = {0.56f, 0.52f, 0.42f, 0.48f, 0.36f, 0.43f, 0.30f, 0.26f};
                 static constexpr float base_y_p[8] = {0.00f, 0.10f, 0.14f, 0.20f, 0.24f, 0.30f, 0.34f, 0.40f};
                 mesh3d::push_lathe(op_v, op_i, {o.x, base_y, 0.0f}, base_r, base_y_p, 8, flip_rot, 12, gunmet_col, metal_mat);
-                // 4 angled armor clamp brackets around plinth
                 for (int c = 0; c < 4; ++c) {
                     float ca = static_cast<float>(c) * 1.5708f + 0.7854f;
                     mesh3d::push_beveled_box(op_v, op_i, {o.x + std::cos(ca) * 0.42f, base_y + dir * 0.16f, std::sin(ca) * 0.42f},
                                              {0.10f, 0.15f, 0.08f}, 0.025f, {0.0f, -ca, dir * 0.32f}, chrome_col, metal_mat);
                 }
-                // Glowing hazard containment torus ring
                 mesh3d::push_torus(op_v, op_i, {o.x, base_y + dir * 0.41f, 0.0f}, 0.31f, 0.055f, flip_rot, 18, 8,
-                                   {0.98f, 0.76f, 0.05f, 0.14f}, gold_em);
-                // Faceted crystalline crimson plasma spire (6-sided flat-faceted cut crystal!)
+                                   {0.98f, 0.76f, 0.05f, 0.14f}, (o.type == NpdObjType::HoverSpike) ? orange_em : gold_em);
                 static constexpr float lance_r[5] = {0.16f, 0.27f, 0.21f, 0.10f, 0.006f};
                 static constexpr float lance_y[5] = {0.38f, 0.52f, 0.80f, 1.18f, 1.48f};
                 mesh3d::push_lathe(op_v, op_i, {o.x, base_y, 0.0f}, lance_r, lance_y, 5,
                                    {flip_rot.x, elapsed * 1.8f, 0.0f}, 6, {0.92f, 0.02f, 0.10f, 0.08f}, crim_em, true);
-                // Subtle translucent outer crimson energy aura cone
                 mesh3d::push_cylinder(fx_v, fx_i, {o.x, base_y + dir * 0.94f, 0.0f}, top ? 0.03f : 0.31f, top ? 0.31f : 0.03f, 0.50f,
                                       {0, -elapsed * 2.2f, 0}, 8, {1.0f, 0.06f, 0.16f, 0.24f}, crim_em);
-            } else if (o.type == NpdObjType::Block) {
-                // Sculpted Industrial Maglev Elevated Deck with chamfered armor + structural ribs + chrome trim
+            } else if (o.type == NpdObjType::Crusher) {
+                // Beat-Synced Hydraulic Crusher Pillar suspended from overhead gantry!
+                float head_bot = o.y;
+                float head_h = 0.85f;
+                float shaft_top = 6.10f;
+                float shaft_mid = (head_bot + head_h + shaft_top) * 0.5f;
+                float shaft_hh = std::max(0.15f, (shaft_top - (head_bot + head_h)) * 0.5f);
+                // Telescoping chrome hydraulic piston rod
+                mesh3d::push_cylinder(op_v, op_i, {o.x, shaft_mid, 0.0f}, 0.22f, 0.22f, shaft_hh, {0,0,0}, 12, chrome_col, metal_mat);
+                mesh3d::push_cylinder(op_v, op_i, {o.x, shaft_top - 0.35f, 0.0f}, 0.38f, 0.38f, 0.35f, {0,0,0}, 12, gunmet_col, metal_mat);
+                // Heavy chamfered industrial crusher hammer block + glowing crimson impact face!
+                mesh3d::push_beveled_box(op_v, op_i, {o.x, head_bot + head_h * 0.5f, 0.0f}, {o.w * 0.5f, head_h * 0.5f, 1.05f}, 0.10f, {0,0,0}, pearl_col, metal_mat);
+                mesh3d::push_obox(op_v, op_i, {o.x, head_bot + 0.06f, 0.0f}, {o.w * 0.46f, 0.06f, 0.95f}, {0,0,0}, {1.0f, 0.06f, 0.16f, 0.08f}, crim_em);
+                mesh3d::push_obox(op_v, op_i, {o.x, head_bot + head_h * 0.5f,  1.06f}, {o.w * 0.42f, 0.08f, 0.025f}, {0,0,0}, {1.0f,0.78f,0.05f,0.1f}, gold_em);
+                // Floor crimson warning reticle beneath crusher
+                mesh3d::push_obox(fx_v, fx_i, {o.x, 0.04f, 0.0f}, {o.w * 0.50f, 0.02f, 1.0f}, {0,0,0}, {1.0f, 0.06f, 0.16f, 0.32f + beat_pulse * 0.25f}, crim_em);
+            } else if (o.type == NpdObjType::Pendulum) {
+                // Swinging Plasma Mace Pendulum: gantry pivot + chrome arm + spiked crimson plasma sphere!
+                float dx = o.x - o.base_x;
+                float dy = o.base_y - o.y;
+                float ang = std::atan2(dx, dy);
+                float len = std::hypot(dx, dy);
+                mesh3d::push_beveled_box(op_v, op_i, {o.base_x, o.base_y, 0.0f}, {0.36f, 0.22f, 0.45f}, 0.05f, {0,0,0}, gunmet_col, metal_mat);
+                mesh3d::push_cylinder(op_v, op_i, {o.base_x + dx * 0.5f, o.base_y - dy * 0.5f, 0.0f}, 0.08f, 0.10f, len * 0.5f,
+                                      {0, 0, ang}, 10, chrome_col, metal_mat);
+                // Heavy armored spiked plasma mace head!
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.58f, 0.58f, 0.58f}, {0,0,0}, 16, 10, gunmet_col, metal_mat);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.66f, 0.075f, {elapsed * 3.0f, elapsed * 2.2f, ang}, 20, 8, {1,0.08f,0.18f,0.08f}, crim_em);
+                for (int sp = 0; sp < 6; ++sp) {
+                    float sa = static_cast<float>(sp) * 1.0472f + elapsed * 2.5f;
+                    mesh3d::push_cylinder(op_v, op_i, {o.x + std::cos(sa) * 0.68f, o.y + std::sin(sa) * 0.68f, 0.0f},
+                                          0.14f, 0.01f, 0.26f, {0, 0, sa - 1.5708f}, 6, {0.95f,0.05f,0.15f,0.1f}, crim_em);
+                }
+            } else if (o.type == NpdObjType::PatrolDrone) {
+                // Hovering Winged Security Interceptor Drone: sleek curved hull + swept razor wings + twin crimson optic scanners!
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.68f, 0.28f, 0.42f}, {0,0,0}, 14, 8, gunmet_col, metal_mat);
+                mesh3d::push_wing_foil(op_v, op_i, {o.x, o.y + 0.02f,  0.34f}, 0.62f, 0.18f,  0.76f, 0.22f, 0.07f, {0,0,0}, pearl_col, metal_mat);
+                mesh3d::push_wing_foil(op_v, op_i, {o.x, o.y + 0.02f, -0.34f}, 0.62f, 0.18f, -0.76f, 0.22f, 0.07f, {0,0,0}, pearl_col, metal_mat);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + 0.34f, 0.0f}, 0.48f, 0.035f, {0.0f, elapsed * 9.0f, 0.0f}, 18, 6, chrome_col, orange_em);
+                // Twin glowing crimson forward scanner eyes
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x - 0.56f, o.y - 0.02f,  0.16f}, {0.14f, 0.10f, 0.10f}, {0,0,0}, 10, 6, {1,0.05f,0.15f,0.05f}, crim_em);
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x - 0.56f, o.y - 0.02f, -0.16f}, {0.14f, 0.10f, 0.10f}, {0,0,0}, 10, 6, {1,0.05f,0.15f,0.05f}, crim_em);
+            } else if (o.type == NpdObjType::Block || o.type == NpdObjType::MovingBlock) {
                 float cx = o.x + o.w * 0.5f;
-                mesh3d::push_beveled_box(op_v, op_i, {cx, o.y + o.h * 0.5f, 0.0f}, {o.w * 0.5f, o.h * 0.5f, 0.94f}, 0.09f, {0,0,0}, carbon_col, metal_mat);
+                bool moving = (o.type == NpdObjType::MovingBlock);
+                mesh3d::push_beveled_box(op_v, op_i, {cx, o.y + o.h * 0.5f, 0.0f}, {o.w * 0.5f, o.h * 0.5f, 0.94f}, 0.09f, {0,0,0},
+                                         moving ? titan_col : carbon_col, metal_mat);
                 mesh3d::push_beveled_box(op_v, op_i, {cx, o.y + o.h - 0.07f, 0.0f}, {o.w * 0.51f, 0.08f, 1.02f}, 0.03f, {0,0,0}, pearl_col, metal_mat);
-                mesh3d::push_obox(op_v, op_i, {cx, o.y + o.h - 0.04f,  1.03f}, {o.w * 0.49f, 0.035f, 0.03f}, {0,0,0}, {0,0.96f,1,0.08f}, cyan_em);
-                mesh3d::push_obox(op_v, op_i, {cx, o.y + o.h - 0.04f, -1.03f}, {o.w * 0.49f, 0.035f, 0.03f}, {0,0,0}, {0,0.96f,1,0.08f}, cyan_em);
-                // Structural external chrome support ribs along the deck flank
-                int ribs = std::max(2, static_cast<int>(o.w / 1.4f));
-                for (int r = 0; r <= ribs; ++r) {
-                    float rx = o.x + 0.35f + (o.w - 0.70f) * (static_cast<float>(r) / static_cast<float>(ribs));
-                    mesh3d::push_beveled_box(op_v, op_i, {rx, o.y + o.h * 0.48f,  0.96f}, {0.09f, o.h * 0.42f, 0.07f}, 0.02f, {0,0,0}, titan_col, metal_mat);
-                    mesh3d::push_beveled_box(op_v, op_i, {rx, o.y + o.h * 0.48f, -0.96f}, {0.09f, o.h * 0.42f, 0.07f}, 0.02f, {0,0,0}, titan_col, metal_mat);
+                Vec4f edge_em = moving ? gold_em : cyan_em;
+                mesh3d::push_obox(op_v, op_i, {cx, o.y + o.h - 0.04f,  1.03f}, {o.w * 0.49f, 0.035f, 0.03f}, {0,0,0}, {0,0.96f,1,0.08f}, edge_em);
+                mesh3d::push_obox(op_v, op_i, {cx, o.y + o.h - 0.04f, -1.03f}, {o.w * 0.49f, 0.035f, 0.03f}, {0,0,0}, {0,0.96f,1,0.08f}, edge_em);
+                if (moving) {
+                    // Underside dual repulsor lift thruster rings!
+                    mesh3d::push_torus(op_v, op_i, {o.x + 1.0f, o.y - 0.08f, 0.0f}, 0.42f, 0.06f, {0,0,0}, 16, 6, chrome_col, cyan_em);
+                    mesh3d::push_torus(op_v, op_i, {o.x + o.w - 1.0f, o.y - 0.08f, 0.0f}, 0.42f, 0.06f, {0,0,0}, 16, 6, chrome_col, cyan_em);
+                } else {
+                    int ribs = std::max(2, static_cast<int>(o.w / 1.4f));
+                    for (int r = 0; r <= ribs; ++r) {
+                        float rx = o.x + 0.35f + (o.w - 0.70f) * (static_cast<float>(r) / static_cast<float>(ribs));
+                        mesh3d::push_beveled_box(op_v, op_i, {rx, o.y + o.h * 0.48f,  0.96f}, {0.09f, o.h * 0.42f, 0.07f}, 0.02f, {0,0,0}, titan_col, metal_mat);
+                        mesh3d::push_beveled_box(op_v, op_i, {rx, o.y + o.h * 0.48f, -0.96f}, {0.09f, o.h * 0.42f, 0.07f}, 0.02f, {0,0,0}, titan_col, metal_mat);
+                    }
                 }
             } else if (o.type == NpdObjType::Pad || o.type == NpdObjType::SuperPad) {
-                // Sculpted Jolt-Driven Hydraulic Catapult with 4 chrome shock pistons + glowing emitter torus!
-                float piston_y = 0.26f + beat_pulse * 0.10f;
+                float piston_y = 0.26f + beat_pulse * 0.12f;
                 if (jolt_piston_body != 0xFFFFFFFFu) {
                     piston_y += std::clamp(phys.get_body_position(jolt_piston_body).y - 0.35f, -0.14f, 0.26f);
                 }
                 Vec4f pem = (o.type == NpdObjType::SuperPad) ? cyan_em : gold_em;
                 mesh3d::push_beveled_box(op_v, op_i, {o.x, 0.09f, 0.0f}, {0.82f, 0.09f, 0.76f}, 0.04f, {0,0,0}, gunmet_col, metal_mat);
-                // 4 corner hydraulic shock absorber struts connecting base to moving launch plate
                 const float sx[4] = {-0.52f, 0.52f, -0.52f, 0.52f};
                 const float sz[4] = {-0.46f, -0.46f, 0.46f, 0.46f};
                 for (int k = 0; k < 4; ++k) {
@@ -890,12 +1206,10 @@ public:
                 mesh3d::push_beveled_box(op_v, op_i, {o.x, piston_y, 0.0f}, {0.66f, 0.065f, 0.60f}, 0.025f, {0,0,0}, titan_col, metal_mat);
                 mesh3d::push_torus(op_v, op_i, {o.x, piston_y + 0.075f, 0.0f}, 0.44f, 0.055f, {0,0,0}, 20, 8, {1.0f, 0.85f, 0.12f, 0.10f}, pem);
             } else if (o.type == NpdObjType::Orb && !o.flag) {
-                // Dual-Gimbal Sculpted Golden Gyro Orb (2 counter-rotating smooth toruses + glowing core sphere!)
                 mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.26f, 0.26f, 0.26f}, {0,0,0}, 14, 8, {1.0f, 0.90f, 0.25f, 0.06f}, gold_em);
                 mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.52f, 0.055f, {elapsed * 2.8f, elapsed * 3.4f, 0.0f}, 22, 8, chrome_col, metal_mat);
                 mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.68f, 0.050f, {-elapsed * 2.2f, 1.1f, elapsed * 2.6f}, 24, 8, {1.0f, 0.82f, 0.1f, 0.10f}, gold_em);
             } else if (o.type == NpdObjType::Barrier || o.type == NpdObjType::BossNode) {
-                // Armored Emitter Pylons with chrome capacitor rings + holographic hexagonal shield wall
                 Vec4f bem = (o.type == NpdObjType::BossNode) ? crim_em : orange_em;
                 for (float pz : {-1.25f, 1.25f}) {
                     mesh3d::push_beveled_box(op_v, op_i, {o.x, o.y + o.h * 0.5f, pz}, {0.20f, o.h * 0.5f, 0.20f}, 0.05f, {0,0,0}, gunmet_col, metal_mat);
@@ -904,27 +1218,45 @@ public:
                 }
                 if (!o.flag) {
                     mesh3d::push_obox(fx_v, fx_i, {o.x, o.y + o.h * 0.5f, 0.0f}, {0.06f, o.h * 0.48f, 1.08f}, {0,0,0}, {1.0f, 0.48f, 0.06f, 0.48f}, bem);
-                    // Glowing horizontal scan-bars across shield face
                     for (int sb = 0; sb < 3; ++sb) {
                         float sy = o.y + o.h * (0.22f + sb * 0.28f);
                         mesh3d::push_cylinder(op_v, op_i, {o.x, sy, 0.0f}, 0.04f, 0.04f, 1.08f, {1.5708f, 0, 0}, 8, {1.0f, 0.7f, 0.1f, 0.1f}, bem);
                     }
                 }
+            } else if (o.type == NpdObjType::Crystal && !o.flag) {
+                // Reward 1: Faceted Cyan Pulse Crystal Octahedron Gem!
+                float bob = std::sin(elapsed * 5.2f + o.phase) * 0.10f;
+                static constexpr float cry_r[3] = {0.005f, 0.21f, 0.005f};
+                static constexpr float cry_y[3] = {-0.30f, 0.00f, 0.30f};
+                mesh3d::push_lathe(op_v, op_i, {o.x, o.y + bob, 0.0f}, cry_r, cry_y, 3,
+                                   {0.0f, elapsed * 4.2f + o.phase, 0.0f}, 4, {0.15f, 0.96f, 1.0f, 0.06f}, cyan_em, true);
             } else if (o.type == NpdObjType::Shard && !o.flag) {
-                // Faceted Cut-Diamond Gold Beat Shard + Spinning Orbit Halo!
+                // Reward 2: Faceted Cut-Diamond Gold Beat Shard + Spinning Orbit Halo!
                 float bob = std::sin(elapsed * 5.0f + o.x) * 0.16f;
                 static constexpr float gem_r[4] = {0.005f, 0.32f, 0.22f, 0.005f};
                 static constexpr float gem_y[4] = {-0.46f, 0.02f, 0.22f, 0.46f};
                 mesh3d::push_lathe(op_v, op_i, {o.x, o.y + bob, 0.0f}, gem_r, gem_y, 4,
                                    {0.25f, elapsed * 3.6f, 0.0f}, 6, {1.0f, 0.88f, 0.18f, 0.06f}, gold_em, true);
                 mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.50f, 0.032f, {1.2f, elapsed * 2.8f, 0.4f}, 20, 6, chrome_col, gold_em);
+            } else if (o.type == NpdObjType::ShieldPickup && !o.flag) {
+                // Reward 3: Emerald Aegis Shield Core Capsule (emerald orb + dual counter-rotating shield rings!)
+                float bob = std::sin(elapsed * 4.6f + o.x) * 0.15f;
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y + bob, 0.0f}, {0.26f, 0.26f, 0.26f}, {0,0,0}, 14, 8, {0.12f, 0.98f, 0.58f, 0.06f}, emer_em);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.46f, 0.042f, {elapsed * 3.2f, elapsed * 2.0f, 0.0f}, 20, 6, chrome_col, emer_em);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.56f, 0.032f, {-elapsed * 2.4f, 1.57f, elapsed * 2.8f}, 20, 6, pearl_col, metal_mat);
+            } else if (o.type == NpdObjType::MagnetPickup && !o.flag) {
+                // Reward 4: Violet-Gold Hyper-Magnet Overdrive Core (star-faceted core + dual violet/gold halos!)
+                float bob = std::sin(elapsed * 5.2f + o.x) * 0.15f;
+                static constexpr float mag_r[4] = {0.01f, 0.30f, 0.18f, 0.01f};
+                static constexpr float mag_y[4] = {-0.38f, 0.00f, 0.24f, 0.38f};
+                mesh3d::push_lathe(op_v, op_i, {o.x, o.y + bob, 0.0f}, mag_r, mag_y, 4, {0.3f, elapsed * 4.5f, 0.0f}, 5, {0.88f, 0.22f, 1.0f, 0.06f}, violet_em, true);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.48f, 0.042f, {elapsed * 3.5f, 0.4f, elapsed * 2.1f}, 20, 6, {1.0f, 0.85f, 0.12f, 0.08f}, gold_em);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.58f, 0.030f, {-elapsed * 2.8f, 1.4f, 0.0f}, 20, 6, {0.88f, 0.22f, 1.0f, 0.08f}, violet_em);
             } else if (o.type == NpdObjType::Saw) {
-                // Heavy Industrial Rotary Ion Sawblade: hydraulic arm + lathed bearing hub + chrome rotor torus + 12 swept plasma blades!
                 float anchor_y = o.flag ? (kTrackH + 0.5f) : 0.0f;
                 mesh3d::push_cylinder(op_v, op_i, {o.x, (anchor_y + o.y) * 0.5f, -0.34f}, 0.11f, 0.11f, std::fabs(o.y - anchor_y) * 0.5f,
                                       {0,0,0}, 10, chrome_col, metal_mat);
                 mesh3d::push_beveled_box(op_v, op_i, {o.x, anchor_y, -0.34f}, {0.36f, 0.14f, 0.30f}, 0.04f, {0,0,0}, gunmet_col, metal_mat);
-                // Lathed hub + spinning titanium torus rim
                 mesh3d::push_cylinder(op_v, op_i, {o.x, o.y, 0.0f}, 0.46f, 0.46f, 0.16f, {1.5708f, 0.0f, -elapsed * 8.5f}, 16, gunmet_col, metal_mat);
                 mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.22f, 0.22f, 0.22f}, {0,0,0}, 12, 6, {1.0f, 0.1f, 0.2f, 0.1f}, crim_em);
                 mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.66f, 0.095f, {1.5708f, 0.0f, 0.0f}, 22, 8, pearl_col, metal_mat);
@@ -943,7 +1275,6 @@ public:
             } else if (o.type == NpdObjType::PortalShip || o.type == NpdObjType::PortalCube ||
                        o.type == NpdObjType::PortalGrav || o.type == NpdObjType::PortalGravNorm ||
                        o.type == NpdObjType::RelayGate) {
-                // Monumental 3D Stargate Ring: heavy smooth titanium torus + 8 armored radial clamps + spinning plasma torus!
                 Vec4f pem = (o.type == NpdObjType::RelayGate) ? emer_em :
                             ((o.type == NpdObjType::PortalGrav || o.type == NpdObjType::PortalGravNorm) ? mag_em : cyan_em);
                 mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 2.18f, 0.20f, {0.0f, 0.0f, 1.5708f}, 28, 10, titan_col, metal_mat);
@@ -957,40 +1288,34 @@ public:
             }
         }
 
-        // 4. Sculpted CAD-Grade Hero: "AEGIS-IX" Gyro-Armored Cyber-Mecha Core OR "VALKYRIE-X" Aerospace Fighter Jet!
+        // 4. Sculpted CAD-Grade Hero: "AEGIS-IX" OR "VALKYRIE-X" + Active Shield & Magnet Powerup Auras!
         if (!dead) {
-            Vec4f core_em = (dash_timer > 0.0f) ? orange_em : (is_high_jumping ? gold_em : (grav > 0.0f ? cyan_em : mag_em));
+            Vec4f core_em = (dash_timer > 0.0f) ? orange_em :
+                            (double_jumped ? gold_em :
+                            (is_high_jumping ? gold_em : (grav > 0.0f ? cyan_em : mag_em)));
             if (!ship_mode) {
-                // Smooth quantum energy sphere core + dual counter-rotating orthogonal chrome gyro-torus rings!
                 mesh3d::push_ellipsoid(op_v, op_i, {px, py, 0.0f}, {0.23f, 0.23f, 0.23f}, {0,0,0}, 16, 10,
                                        {0.85f, 0.98f, 1.0f, 0.05f}, core_em);
                 mesh3d::push_torus(op_v, op_i, {px, py, 0.0f}, 0.34f, 0.036f, {elapsed * 3.8f, elapsed * 2.5f, -prot}, 22, 8, chrome_col, metal_mat);
                 mesh3d::push_torus(op_v, op_i, {px, py, 0.0f}, 0.40f, 0.028f, {-elapsed * 2.9f, 1.5708f, elapsed * 3.2f}, 22, 8, pearl_col, core_em);
 
-                // 4 Articulated Multi-Piece Sculpted Aerospace Armor Petals (driven by Jolt spring!)
                 float gap = 0.35f + wing_flare_spring.value * 0.20f;
                 for (int i = 0; i < 4; ++i) {
                     float ang = static_cast<float>(i) * 1.5707963f + 0.785398f - prot;
                     float ca = std::cos(ang), sa = std::sin(ang);
                     Vec3f ppos{px + ca * gap, py + sa * gap, 0.0f};
-                    // Beveled primary titanium-carbon armor plate
                     mesh3d::push_beveled_box(op_v, op_i, ppos, {0.145f, 0.27f, 0.26f}, 0.045f, {0, 0, ang}, pearl_col, metal_mat);
-                    // Outer dark-carbon chamfered ridge plate
                     mesh3d::push_beveled_box(op_v, op_i, {px + ca * (gap + 0.09f), py + sa * (gap + 0.09f), 0.0f},
                                              {0.06f, 0.21f, 0.16f}, 0.02f, {0, 0, ang}, gunmet_col, metal_mat);
-                    // Cylindrical chrome hinge actuator linking petal to inner gyro core
                     mesh3d::push_cylinder(op_v, op_i, {px + ca * (gap * 0.62f), py + sa * (gap * 0.62f), 0.0f},
                                           0.05f, 0.05f, 0.22f, {1.5708f, 0, 0}, 10, chrome_col, metal_mat);
-                    // Glowing energy channel recessed on BOTH Z-flanks of each petal
                     mesh3d::push_obox(op_v, op_i, {ppos.x, ppos.y,  0.265f}, {0.09f, 0.04f, 0.018f}, {0, 0, ang}, {0.8f,0.98f,1.0f,0.08f}, core_em);
                     mesh3d::push_obox(op_v, op_i, {ppos.x, ppos.y, -0.265f}, {0.09f, 0.04f, 0.018f}, {0, 0, ang}, {0.8f,0.98f,1.0f,0.08f}, core_em);
-                    // Swept aerodynamic chrome micro-stabilizer fin on outer flank
                     mesh3d::push_wing_foil(op_v, op_i, {px + ca * (gap + 0.10f), py + sa * (gap + 0.10f), 0.16f},
                                            0.22f, 0.08f, 0.18f, -0.06f, 0.04f, {0, 0, ang}, chrome_col, metal_mat);
                     mesh3d::push_wing_foil(op_v, op_i, {px + ca * (gap + 0.10f), py + sa * (gap + 0.10f), -0.16f},
                                            0.22f, 0.08f, -0.18f, -0.06f, 0.04f, {0, 0, ang}, chrome_col, metal_mat);
                 }
-                // Phase Dash aerodynamic energy shock-cone wrapping front nose!
                 if (dash_timer > 0.0f) {
                     static constexpr float cone_r[4] = {0.72f, 0.52f, 0.24f, 0.01f};
                     static constexpr float cone_y[4] = {-0.25f, 0.22f, 0.65f, 0.98f};
@@ -998,21 +1323,15 @@ public:
                                        {0.0f, 0.0f, -1.5708f}, 14, {1.0f, 0.58f, 0.08f, 0.42f}, orange_em);
                 }
             } else {
-                // Sculpted "VALKYRIE-X" Aerospace Twin-Wing Cyber Fighter Jet!
-                // Lathed streamlined fuselage (pointed nose -> cockpit -> engine bay) rotated along +X
                 static constexpr float jet_r[7] = {0.14f, 0.22f, 0.25f, 0.23f, 0.17f, 0.08f, 0.01f};
                 static constexpr float jet_y[7] = {-0.72f, -0.45f, -0.10f, 0.25f, 0.52f, 0.76f, 0.96f};
                 mesh3d::push_lathe(op_v, op_i, {px, py, 0.0f}, jet_r, jet_y, 7, {0, 0, prot - 1.5708f}, 14, pearl_col, metal_mat);
-                // Smooth curved cyan glass canopy dome
                 mesh3d::push_ellipsoid(op_v, op_i, {px + 0.18f, py + 0.16f, 0.0f}, {0.34f, 0.12f, 0.15f}, {0, 0, prot}, 14, 7,
                                        {0.15f, 0.96f, 1.0f, 0.05f}, cyan_em);
-                // Swept aerodynamic delta main wings + wingtip plasma rails
                 mesh3d::push_wing_foil(op_v, op_i, {px - 0.05f, py - 0.02f,  0.18f}, 0.78f, 0.24f,  0.86f, -0.34f, 0.08f, {0, 0, prot}, titan_col, metal_mat);
                 mesh3d::push_wing_foil(op_v, op_i, {px - 0.05f, py - 0.02f, -0.18f}, 0.78f, 0.24f, -0.86f, -0.34f, 0.08f, {0, 0, prot}, titan_col, metal_mat);
-                // Canted twin V-tail vertical stabilizers
                 mesh3d::push_wing_foil(op_v, op_i, {px - 0.42f, py + 0.08f,  0.14f}, 0.34f, 0.12f,  0.34f, -0.16f, 0.05f, { 0.85f, 0, prot}, chrome_col, metal_mat);
                 mesh3d::push_wing_foil(op_v, op_i, {px - 0.42f, py + 0.08f, -0.14f}, 0.34f, 0.12f, -0.34f, -0.16f, 0.05f, {-0.85f, 0, prot}, chrome_col, metal_mat);
-                // Twin lathed afterburner exhaust bells + glowing plasma thruster rings
                 for (float tz : {-0.18f, 0.18f}) {
                     static constexpr float noz_r[4] = {0.10f, 0.13f, 0.11f, 0.08f};
                     static constexpr float noz_y[4] = {-0.16f, -0.05f, 0.08f, 0.14f};
@@ -1020,49 +1339,52 @@ public:
                     mesh3d::push_torus(op_v, op_i, {px - 0.84f, py - 0.02f, tz}, 0.09f, 0.028f, {0, 0, prot - 1.5708f}, 14, 6, {1,0.9,0.2,0.08f}, gold_em);
                 }
             }
+            // Active Emerald Aegis Shield Holographic Bubble around Hero!
+            if (has_shield) {
+                mesh3d::push_torus(fx_v, fx_i, {px, py, 0.0f}, 0.92f, 0.048f, {elapsed * 3.0f, elapsed * 2.2f, 0.0f}, 22, 6, {0.1f, 0.98f, 0.6f, 0.55f}, emer_em);
+                mesh3d::push_torus(fx_v, fx_i, {px, py, 0.0f}, 0.96f, 0.036f, {-elapsed * 2.5f, 1.57f, elapsed * 2.8f}, 22, 6, {0.1f, 0.98f, 0.6f, 0.42f}, emer_em);
+            }
+            // Active Hyper-Magnet Violet-Gold Attraction Field Ring!
+            if (magnet_timer > 0.0f) {
+                float mr = 1.05f + std::sin(elapsed * 12.0f) * 0.12f;
+                mesh3d::push_torus(fx_v, fx_i, {px, py, 0.0f}, mr, 0.040f, {1.5708f, elapsed * 5.0f, 0.0f}, 22, 6, {0.9f, 0.25f, 1.0f, 0.48f}, violet_em);
+            }
         }
 
         // 5. Giant Sculpted 3D Mechanical Guardian Boss — "ARCHON-OMEGA" (Lv.17 & Lv.18!)
         if (m.has_boss && boss_hp > 0) {
             float bx = px + 14.2f;
             float by = 2.75f + std::sin(elapsed * 2.1f) * 0.72f;
-            // Lathed armored spherical war-chassis with recessed equatorial armor trench
             static constexpr float boss_r[9] = {0.02f, 0.72f, 1.18f, 1.32f, 1.12f, 1.32f, 1.18f, 0.72f, 0.02f};
             static constexpr float boss_y[9] = {-1.38f, -1.16f, -0.68f, -0.18f, 0.00f, 0.18f, 0.68f, 1.16f, 1.38f};
             mesh3d::push_lathe(op_v, op_i, {bx, by, 0.0f}, boss_r, boss_y, 9, {0.0f, elapsed * 0.55f, 0.0f}, 22, gunmet_col, metal_mat);
-            // 6 Sculpted beveled radial armor petals framing the war-core
             for (int p = 0; p < 6; ++p) {
                 float a = static_cast<float>(p) * (6.28318f / 6.0f) + elapsed * 0.55f;
                 mesh3d::push_beveled_box(op_v, op_i, {bx + std::cos(a) * 1.32f, by + std::sin(a) * 0.15f, std::sin(a) * 1.32f},
                                          {0.26f, 0.92f, 0.48f}, 0.07f, {0.0f, -a, 0.18f}, pearl_col, metal_mat);
             }
-            // Concentric Multi-Stage Crimson Optic Iris Eye facing the player (-X)!
             mesh3d::push_torus(op_v, op_i, {bx - 1.24f, by, 0.0f}, 0.74f, 0.12f, {0.0f, 0.0f, 1.5708f}, 24, 8, chrome_col, metal_mat);
-            mesh3d::push_torus(op_v, op_i, {bx - 1.32f, by, 0.0f}, 0.54f, 0.055f, {0.0f, 0.0f, 1.5708f}, 20, 8, {1,0.1,0.2,0.1f}, crim_em);
+            mesh3d::push_torus(op_v, op_i, {bx - 1.32f, by, 0.0f}, 0.54f, 0.055f + beat_pulse * 0.02f, {0.0f, 0.0f, 1.5708f}, 20, 8, {1,0.1,0.2,0.1f}, crim_em);
             mesh3d::push_ellipsoid(op_v, op_i, {bx - 1.16f, by, 0.0f}, {0.34f, 0.48f, 0.48f}, {0,0,0}, 16, 10,
                                    {0.96f, 0.03f, 0.12f, 0.04f}, crim_em);
-            // 8 Rotating mechanical iris shutter fins around the crimson eye
             for (int f = 0; f < 8; ++f) {
                 float fa = static_cast<float>(f) * 0.7854f - elapsed * 1.8f;
                 mesh3d::push_beveled_box(op_v, op_i, {bx - 1.28f, by + std::cos(fa) * 0.86f, std::sin(fa) * 0.86f},
                                          {0.10f, 0.22f, 0.10f}, 0.025f, {fa + 0.35f, 0.0f, 0.0f}, titan_col, metal_mat);
             }
-            // Dual Counter-Rotating Giant Gyroscopic Halo Rings studded with glowing energy capacitors!
-            mesh3d::push_torus(op_v, op_i, {bx, by, 0.0f}, 2.15f, 0.14f, {elapsed * 1.1f, 0.25f, 1.5708f}, 32, 10, titan_col, metal_mat);
-            mesh3d::push_torus(op_v, op_i, {bx, by, 0.0f}, 2.52f, 0.08f, {-elapsed * 0.85f, -0.35f, 1.5708f}, 32, 8, chrome_col, gold_em);
+            mesh3d::push_torus(op_v, op_i, {bx, by, 0.0f}, 2.15f + beat_pulse * 0.12f, 0.14f, {elapsed * 1.1f, 0.25f, 1.5708f}, 32, 10, titan_col, metal_mat);
+            mesh3d::push_torus(op_v, op_i, {bx, by, 0.0f}, 2.52f + beat_pulse * 0.16f, 0.08f, {-elapsed * 0.85f, -0.35f, 1.5708f}, 32, 8, chrome_col, gold_em);
             for (int n = 0; n < 6; ++n) {
                 float na = static_cast<float>(n) * (6.28318f / 6.0f) + elapsed * 1.1f;
                 mesh3d::push_ellipsoid(op_v, op_i, {bx, by + std::cos(na) * 2.15f, std::sin(na) * 2.15f},
                                        {0.20f, 0.20f, 0.20f}, {0,0,0}, 10, 6, {1.0f, 0.1f, 0.2f, 0.08f}, crim_em);
             }
-            // Twin Articulated Floating Wing-Cannon Pods (z = +/- 2.65) aiming forward!
             for (float side : {-1.0f, 1.0f}) {
                 float py_pod = by + std::cos(elapsed * 2.6f + side) * 0.32f;
                 float pz_pod = side * 2.65f;
                 mesh3d::push_beveled_box(op_v, op_i, {bx - 0.35f, py_pod, pz_pod}, {0.72f, 0.38f, 0.36f}, 0.08f, {0,0,0}, pearl_col, metal_mat);
                 mesh3d::push_wing_foil(op_v, op_i, {bx - 0.15f, py_pod, pz_pod + side * 0.30f}, 1.15f, 0.35f, side * 0.95f, -0.30f, 0.12f,
                                        {side * 0.28f, 0, 0}, gunmet_col, metal_mat);
-                // Lathed plasma cannon barrel + glowing crimson muzzle halo
                 static constexpr float gun_r[5] = {0.16f, 0.20f, 0.14f, 0.17f, 0.12f};
                 static constexpr float gun_y[5] = {-0.65f, -0.25f, 0.20f, 0.55f, 0.82f};
                 mesh3d::push_lathe(op_v, op_i, {bx - 1.35f, py_pod, pz_pod}, gun_r, gun_y, 5, {0, 0, 1.5708f}, 12, chrome_col, metal_mat);
@@ -1070,14 +1392,19 @@ public:
             }
         }
 
-        // 6. Jolt 3D Shatter Armor Debris + Volumetric Trail + 3D Soft Particles
+        // 6. Expanding 3D Double-Jump / Beat-Sync Shockwave Torus Rings + Jolt Debris + Volumetric Trail + Particles
+        for (const auto& sr : shock_rings) {
+            float al = std::clamp(sr.life / std::max(sr.max_life, 0.01f), 0.0f, 1.0f);
+            mesh3d::push_torus(fx_v, fx_i, {sr.x, sr.y, sr.z}, sr.r, 0.055f * al + 0.015f, {0,0,0}, 20, 6,
+                               {sr.cr, sr.cg, sr.cb, al * 0.85f}, {sr.cr * 3.0f, sr.cg * 3.0f, sr.cb * 3.0f, 5.0f});
+        }
         for (const auto& d : phys.debris) {
             mesh3d::push_beveled_box(op_v, op_i, {d.x, d.y, d.z}, {d.size, d.size * 0.55f, d.size * 0.85f}, d.size * 0.18f, {0.4f, 0.7f, 0.2f},
                                      {d.r, d.g, d.b, 0.18f}, {d.r * d.emissive, d.g * d.emissive, d.b * d.emissive, 4.0f});
         }
         for (size_t i = 1; i < trail.size(); ++i) {
             float u = static_cast<float>(i) / static_cast<float>(trail.size());
-            Vec4f tem = (dash_timer > 0.0f) ? orange_em : (is_high_jumping ? gold_em : (grav > 0.0f ? cyan_em : mag_em));
+            Vec4f tem = (dash_timer > 0.0f) ? orange_em : ((double_jumped || is_high_jumping) ? gold_em : (grav > 0.0f ? cyan_em : mag_em));
             mesh3d::push_obox(fx_v, fx_i, trail[i], {0.22f, 0.14f * u, 0.08f * u}, {0,0,0}, {0.2f, 0.9f, 1.0f, u * 0.55f}, tem);
         }
         for (const auto& pt : particles) {
@@ -1087,12 +1414,13 @@ public:
                               {pt.r, pt.g, pt.b, al * 0.85f}, {pt.r * 2.4f, pt.g * 2.4f, pt.b * 2.4f, 5.0f});
         }
 
-        // 7. Smooth Spring-Blended Dual 3D Cinema Camera (Closer hero framing showcasing CAD armor bevels & Boss!)
+        // 7. Smooth Spring-Blended Dual 3D Cinema Camera + Subtle Kick-Drum Rhythm Micro-Breath!
         float blend = std::clamp(cam_chase_blend.value, 0.0f, 1.0f);
         float cy = cam_y_spring.value;
-        Vec3f side_eye{px + 2.3f, 3.10f + cy * 0.24f, 12.6f};
+        float beat_zoom = beat_pulse * 0.26f;
+        Vec3f side_eye{px + 2.3f, 3.10f + cy * 0.24f, 12.6f - beat_zoom};
         Vec3f side_tgt{px + 3.1f, 1.68f + cy * 0.24f, 0.0f};
-        Vec3f chase_eye{px - 6.8f, 2.95f + cy * 0.42f, 0.95f};
+        Vec3f chase_eye{px - 6.8f + beat_zoom * 0.6f, 2.95f + cy * 0.42f, 0.95f};
         Vec3f chase_tgt{px + 10.5f, 1.75f + cy * 0.30f, 0.0f};
         out_eye = {
             side_eye.x + (chase_eye.x - side_eye.x) * blend,

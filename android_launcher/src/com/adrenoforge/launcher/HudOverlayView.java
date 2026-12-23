@@ -33,6 +33,9 @@ public class HudOverlayView extends View {
     public int targetFps = 120, reloads = 0, bossPhase = 1;
     public float fps = 120f, gpuMs = 3.5f, clearTime = 0f;
     public float bossHp = 0f, bossMaxHp = 0f, bossPosture = 0f, bossMaxPosture = 100f;
+    public float beatPhase = 0f, beatFlash = 0f, magnetSec = 0f;
+    public int crystals = 0, airJumps = 1;
+    public boolean hasShield = false;
     public boolean showPerf = false;
     public boolean muted = false;
     public int pauseCursor = 0;
@@ -91,6 +94,12 @@ public class HudOverlayView extends View {
         bossMaxHp = (float) j.optDouble("boss_max_hp", 0.0);
         bossPosture = (float) j.optDouble("boss_posture", 0.0);
         bossMaxPosture = Math.max(1f, (float) j.optDouble("boss_max_posture", 100.0));
+        beatPhase = (float) j.optDouble("beat_phase", beatPhase);
+        beatFlash = (float) j.optDouble("beat_flash", 0.0);
+        crystals = j.optInt("crystals", crystals);
+        airJumps = j.optInt("air_jumps", 1);
+        hasShield = (j.optInt("has_shield", 0) != 0);
+        magnetSec = (float) j.optDouble("magnet_sec", 0.0);
         invalidate();
     }
 
@@ -308,16 +317,48 @@ public class HudOverlayView extends View {
         pText.setColor(isNpd ? Color.rgb(0, 245, 255) : Color.rgb(244, 114, 182));
         c.drawText(isNpd ? ("LV." + String.format("%02d", wave) + " / 18") : ("WAVE " + wave + " / " + totalWaves), rx + 128 * s, ry + 96 * s, pText);
 
+        // Live NPD Powerup & Double-Jump Tactical Status Strip (under Top-Left Card)
+        if (isNpd) {
+            float sy = py + ph + 12 * s;
+            float sx = px;
+            // Crystal counter pill
+            drawAngledBox(c, sx, sy, 152 * s, 38 * s, 9 * s, Color.argb(185, 8, 22, 38), Color.rgb(0, 245, 255), 2f * s);
+            pText.setTextAlign(Paint.Align.CENTER);
+            pText.setTextSize(20 * s);
+            pText.setColor(Color.rgb(125, 249, 255));
+            c.drawText("◆ " + crystals, sx + 76 * s, sy + 26 * s, pText);
+            sx += 162 * s;
+            // Scheme A Double-Jump Ready pip
+            boolean djReady = (airJumps > 0);
+            drawAngledBox(c, sx, sy, 158 * s, 38 * s, 9 * s,
+                djReady ? Color.argb(195, 26, 36, 18) : Color.argb(145, 18, 22, 32),
+                djReady ? Color.rgb(255, 208, 0) : Color.rgb(80, 95, 115), 2f * s);
+            pText.setColor(djReady ? Color.rgb(254, 240, 138) : Color.rgb(120, 135, 155));
+            c.drawText(djReady ? "2ND JUMP ●" : "2ND JUMP ○", sx + 79 * s, sy + 26 * s, pText);
+            sx += 168 * s;
+            if (hasShield) {
+                drawAngledBox(c, sx, sy, 136 * s, 38 * s, 9 * s, Color.argb(200, 8, 42, 30), Color.rgb(52, 211, 153), 2.2f * s);
+                pText.setColor(Color.rgb(110, 255, 195));
+                c.drawText("SHIELD ON", sx + 68 * s, sy + 26 * s, pText);
+                sx += 146 * s;
+            }
+            if (magnetSec > 0.05f) {
+                drawAngledBox(c, sx, sy, 156 * s, 38 * s, 9 * s, Color.argb(200, 38, 12, 54), Color.rgb(216, 110, 255), 2.2f * s);
+                pText.setColor(Color.rgb(240, 180, 255));
+                c.drawText(String.format("MAG %.1fs", magnetSec), sx + 78 * s, sy + 26 * s, pText);
+            }
+        }
+
         // Optional Telemetry Pill (toggled in Pause menu)
         if (showPerf) {
-            drawAngledBox(c, 28 * s, 168 * s, 510 * s, 44 * s, 10 * s, Color.argb(175, 6, 12, 22), Color.rgb(56, 189, 248), 1.6f * s);
+            drawAngledBox(c, 28 * s, isNpd ? 214 * s : 168 * s, 510 * s, 44 * s, 10 * s, Color.argb(175, 6, 12, 22), Color.rgb(56, 189, 248), 1.6f * s);
             pText.setTextAlign(Paint.Align.LEFT);
             pText.setTextSize(20 * s);
             pText.setColor(Color.rgb(186, 230, 253));
-            c.drawText(String.format("%.0f FPS | GPU %.2f ms | %s | %s", fps, gpuMs, tfLabel, luauMode), 46 * s, 198 * s, pText);
+            c.drawText(String.format("%.0f FPS | GPU %.2f ms | %s | %s", fps, gpuMs, tfLabel, luauMode), 46 * s, (isNpd ? 244 * s : 198 * s), pText);
         }
 
-        // 3. Dynamic Center Banner (Wave intro / Stage / Dash Break / Camera Switch)
+        // 3. Dynamic Center Banner (Wave intro / Stage / Dash Break / Beat Sync)
         if (banner != null && banner.length() > 0) {
             float bw = Math.min(W * 0.66f, Math.max(460 * s, banner.length() * 24 * s + 90 * s));
             float bx0 = (W - bw) * 0.5f;
@@ -327,6 +368,45 @@ public class HudOverlayView extends View {
             pText.setTextSize(27 * s);
             pText.setColor(Color.rgb(254, 240, 138));
             c.drawText(banner, W * 0.5f, by0 + 39 * s, pText);
+        }
+
+        // 3.5 Sample-Accurate Converging Rhythm Beat Bar (Hi-Fi Rush / NecroDancer Groove Indicator!)
+        if (isNpd) {
+            boolean hasBoss = (bossName != null && bossName.length() > 0 && bossMaxHp > 0f);
+            float beatY = hasBoss ? (H - 154 * s) : (H - 86 * s);
+            float halfW = 240 * s;
+            float cx = W * 0.5f;
+            float bp = Math.max(0f, Math.min(1f, beatPhase));
+            float kickPulse = (float) Math.exp(-bp * 6.0f);
+            boolean hitWindow = (bp <= 0.17f || bp >= 0.83f);
+
+            // Track baseline
+            pFill.setColor(Color.argb(140, 12, 26, 46));
+            c.drawRect(cx - halfW, beatY - 4 * s, cx + halfW, beatY + 4 * s, pFill);
+            // Converging left & right beat ticks traveling toward center diamond on every quarter-note!
+            float dist = (1f - bp) * halfW;
+            int tickCol = (beatFlash > 0.05f || hitWindow) ? Color.rgb(255, 208, 0) : Color.rgb(0, 245, 255);
+            pFill.setColor(tickCol);
+            c.drawRect(cx - dist - 5 * s, beatY - 15 * s, cx - dist + 5 * s, beatY + 15 * s, pFill);
+            c.drawRect(cx + dist - 5 * s, beatY - 15 * s, cx + dist + 5 * s, beatY + 15 * s, pFill);
+            // Secondary upcoming beat ticks (half-offset)
+            float dist2 = ((1.5f - bp) % 1f) * halfW;
+            pFill.setColor(Color.argb(120, 0, 220, 255));
+            c.drawRect(cx - dist2 - 3 * s, beatY - 9 * s, cx - dist2 + 3 * s, beatY + 9 * s, pFill);
+            c.drawRect(cx + dist2 - 3 * s, beatY - 9 * s, cx + dist2 + 3 * s, beatY + 9 * s, pFill);
+            // Center pulsing beat diamond
+            float dr = (14f + kickPulse * 10f + (beatFlash > 0f ? 6f : 0f)) * s;
+            tmpPath.reset();
+            tmpPath.moveTo(cx, beatY - dr);
+            tmpPath.lineTo(cx + dr, beatY);
+            tmpPath.lineTo(cx, beatY + dr);
+            tmpPath.lineTo(cx - dr, beatY);
+            tmpPath.close();
+            pFill.setColor(beatFlash > 0.05f ? Color.rgb(255, 224, 60) : (hitWindow ? Color.rgb(255, 208, 0) : Color.rgb(0, 245, 255)));
+            c.drawPath(tmpPath, pFill);
+            pStroke.setColor(Color.WHITE);
+            pStroke.setStrokeWidth(2.2f * s);
+            c.drawPath(tmpPath, pStroke);
         }
 
         // 4. Sculpted Bottom-Center Boss HP Gauge
@@ -368,7 +448,7 @@ public class HudOverlayView extends View {
             pText.setTextSize(22 * s);
             pText.setColor(Color.argb(215, 195, 225, 245));
             c.drawText(isNpd
-                ? "[A] 短按轻跳/长按高跳   [R2/Y] 相位破盾   [B] 空中下砸   [L1] 切换3D机位   [X] 浮游存档   [←/→] 切换18关"
+                ? "[A] 轻/高跳·空中二段跳   [R2/Y] 相位破盾(刷二段跳)   [B] 下砸   [L1] 3D机位   [X] 存档   [←/→] 18关"
                 : "[A] 跳跃/二段跳   [X] 三段斩/空中下劈   [B] 冲刺   [L1] 完美弹反   [Y] 过载", 34 * s, H - 30 * s, pText);
         }
     }

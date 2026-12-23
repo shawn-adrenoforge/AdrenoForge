@@ -69,7 +69,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
                 hudView.updateFromJson(j);
             }
         } catch (Throwable ignored) {}
-        uiHandler.postDelayed(this, 65);
+        uiHandler.postDelayed(this, 20);
     }
 
     @Override

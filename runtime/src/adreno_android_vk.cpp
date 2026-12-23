@@ -1503,9 +1503,11 @@ struct ZeroCopyConsoleEngine {
                     nin.practice_pressed = world.gamepad.was_pressed(Button::X);
                     nin.prev_level_pressed = world.gamepad.was_pressed(Button::DpadLeft);
                     nin.next_level_pressed = world.gamepad.was_pressed(Button::DpadRight);
+                    npd.synced_beat_phase = audio.beat_phase();
                     npd.update(dt, nin, &world.physics);
                     world.physics.step(dt);
                     audio.set_rhythm_bpm(npd.bpm);
+                    audio.set_music_theme(npd.current_meta().biome);
                     world.bgm_intensity = (npd.current_act() >= 4) ? 2 : 1;
                     world.hud_hp = static_cast<int>(npd.progress_pct());
                     world.hud_max_hp = 100;
@@ -1524,7 +1526,14 @@ struct ZeroCopyConsoleEngine {
                         world.boss_name.clear();
                         world.boss_max_hp = 0.0f;
                     }
-                    for (const auto& s : npd.sfx_queue) audio.trigger_sfx(s.id, s.vol, s.pitch, 0.0f);
+                    for (const auto& s : npd.sfx_queue) {
+                        audio.trigger_sfx(s.id, s.vol, s.pitch, 0.0f);
+                        if (std::string(s.id).find("double_jump") != std::string::npos ||
+                            std::string(s.id).find("beat_perfect") != std::string::npos ||
+                            std::string(s.id).find("shield_break") != std::string::npos) {
+                            pending_haptics_ms.store(14u, std::memory_order_relaxed);
+                        }
+                    }
                     npd.sfx_queue.clear();
                 }
                 if (!luau.tick_update(dt, luau_err)) LOGE("Luau tick error: %s", luau_err.c_str());
@@ -1548,7 +1557,7 @@ struct ZeroCopyConsoleEngine {
                 smooth_cam_y = npd.py;
                 ubo.viewProj = Mat4::mul(proj_3d, Mat4::look_at(eye, tgt, {0, 1, 0}));
 
-                // Dynamic moving 64x64 tiled 3D point lights tracking hero core, gantries, spikes, pads & Boss!
+                // Dynamic moving 64x64 tiled 3D point lights tracking hero core, gantries, moving hazards, rewards & Boss!
                 uint32_t li = 0;
                 auto add_light = [&](float lx, float ly, float lz, float rad, float r, float g, float b, float inten) {
                     if (li >= 64u) return;
@@ -1558,28 +1567,31 @@ struct ZeroCopyConsoleEngine {
                     ubo.lights[li].color_intensity[2] = b; ubo.lights[li].color_intensity[3] = inten;
                     ++li;
                 };
-                // 1. Hero Aegis-IX Core dynamic point light + front specular fill light
-                float hr = (npd.dash_timer > 0.0f) ? 1.0f : (npd.is_high_jumping ? 1.0f : 0.08f);
-                float hg = (npd.dash_timer > 0.0f) ? 0.45f : (npd.is_high_jumping ? 0.82f : 0.94f);
-                float hb = (npd.dash_timer > 0.0f) ? 0.08f : (npd.is_high_jumping ? 0.10f : 1.0f);
-                add_light(npd.px + 0.2f, npd.py + 0.5f, 1.8f, 9.5f, hr, hg, hb, 3.2f);
-                add_light(npd.px + 2.5f, 4.2f, 5.2f, 16.0f, 0.72f, 0.84f, 1.0f, 2.2f); // Key rim fill for CAD bevels!
-                // 2. Overhead highway gantry pools
+                float bp_glow = 1.0f + 0.45f * std::exp(-npd.current_beat_phase() * 5.8f);
+                float hr = (npd.dash_timer > 0.0f) ? 1.0f : ((npd.double_jumped || npd.is_high_jumping) ? 1.0f : 0.08f);
+                float hg = (npd.dash_timer > 0.0f) ? 0.45f : ((npd.double_jumped || npd.is_high_jumping) ? 0.82f : 0.94f);
+                float hb = (npd.dash_timer > 0.0f) ? 0.08f : ((npd.double_jumped || npd.is_high_jumping) ? 0.10f : 1.0f);
+                add_light(npd.px + 0.2f, npd.py + 0.5f, 1.8f, 9.5f, hr, hg, hb, 3.2f * bp_glow);
+                add_light(npd.px + 2.5f, 4.2f, 5.2f, 16.0f, 0.72f, 0.84f, 1.0f, 2.2f);
                 float a0 = std::floor(npd.px / 15.0f) * 15.0f;
                 for (float ax = a0; ax <= a0 + 45.0f; ax += 15.0f) {
-                    add_light(ax, 5.2f, 0.0f, 12.5f, 0.12f, 0.88f, 1.0f, 2.6f);
+                    add_light(ax, 5.2f, 0.0f, 12.5f, 0.12f, 0.88f, 1.0f, 2.5f * bp_glow);
                 }
-                // 3. Boss crimson reactor pool (Lv.17/18)
                 if (npd.current_meta().has_boss && npd.boss_hp > 0) {
                     float by = 2.75f + std::sin(elapsed * 2.1f) * 0.72f;
-                    add_light(npd.px + 12.6f, by, 0.8f, 14.0f, 1.0f, 0.12f, 0.24f, 4.2f);
+                    add_light(npd.px + 12.6f, by, 0.8f, 14.0f, 1.0f, 0.12f, 0.24f, 4.2f * bp_glow);
                     add_light(npd.px + 11.2f, by + 1.8f, 4.2f, 15.0f, 0.92f, 0.86f, 0.95f, 2.0f);
                 }
-                // 4. Nearby active Pads, Orbs, Spikes & Portals illuminating the wet highway deck
                 for (const auto& o : npd.objects) {
-                    if (o.x < npd.px - 6.0f || o.x > npd.px + 34.0f || li >= 32u) continue;
-                    if (o.type == NpdObjType::Spike || o.type == NpdObjType::SpikeTop) {
+                    if (o.x < npd.px - 6.0f || o.x > npd.px + 34.0f || li >= 36u) continue;
+                    if (o.type == NpdObjType::Spike || o.type == NpdObjType::SpikeTop || o.type == NpdObjType::HoverSpike) {
                         add_light(o.x, o.type == NpdObjType::SpikeTop ? 4.3f : 1.1f, 0.6f, 6.0f, 1.0f, 0.08f, 0.22f, 2.0f);
+                    } else if (o.type == NpdObjType::Pendulum || o.type == NpdObjType::PatrolDrone || o.type == NpdObjType::Crusher) {
+                        add_light(o.x, std::max(o.y, 0.8f), 0.7f, 7.0f, 1.0f, 0.10f, 0.24f, 2.4f);
+                    } else if (o.type == NpdObjType::ShieldPickup && !o.flag) {
+                        add_light(o.x, o.y, 0.6f, 7.5f, 0.10f, 0.98f, 0.58f, 2.8f);
+                    } else if (o.type == NpdObjType::MagnetPickup && !o.flag) {
+                        add_light(o.x, o.y, 0.6f, 7.5f, 0.88f, 0.25f, 1.0f, 2.8f);
                     } else if (o.type == NpdObjType::Pad || o.type == NpdObjType::SuperPad || o.type == NpdObjType::Orb) {
                         add_light(o.x, std::max(o.y, 0.7f), 0.6f, 7.5f, 1.0f, 0.80f, 0.12f, 2.6f);
                     } else if (o.type == NpdObjType::Barrier || o.type == NpdObjType::BossNode) {
@@ -1789,18 +1801,20 @@ struct ZeroCopyConsoleEngine {
                 if (spent < budget) std::this_thread::sleep_for(budget - spent);
             }
 
-            if ((frame_num++ % 8) == 0) {
-                int m = read_sysfs_int("/sys/class/kgsl/kgsl-3d0/clock_mhz");
-                int t = read_sysfs_int("/sys/class/kgsl/kgsl-3d0/temp");
-                if (m > 0) kgsl_mhz = m;
-                if (t > 0) kgsl_temp = static_cast<float>(t) / 1000.0f;
+            if ((frame_num++ % 2) == 0) {
+                if ((frame_num % 16) == 2) {
+                    int m = read_sysfs_int("/sys/class/kgsl/kgsl-3d0/clock_mhz");
+                    int t = read_sysfs_int("/sys/class/kgsl/kgsl-3d0/temp");
+                    if (m > 0) kgsl_mhz = m;
+                    if (t > 0) kgsl_temp = static_cast<float>(t) / 1000.0f;
 
-                VmaTotalStatistics vstats{};
-                vmaCalculateStatistics(vma_alloc, &vstats);
-                vma_alloc_mb = static_cast<double>(vstats.total.statistics.allocationBytes) / (1024.0 * 1024.0);
-                vma_alloc_cnt = vstats.total.statistics.allocationCount;
+                    VmaTotalStatistics vstats{};
+                    vmaCalculateStatistics(vma_alloc, &vstats);
+                    vma_alloc_mb = static_cast<double>(vstats.total.statistics.allocationBytes) / (1024.0 * 1024.0);
+                    vma_alloc_cnt = vstats.total.statistics.allocationCount;
+                }
 
-                if ((frame_num % 120) == 1) {
+                if ((frame_num % 120) == 2) {
                     LOGI("ALL-12 [%s | %s]: %.1f FPS | GPU %.2f ms | Jolt %.0f us (%u bodies) | VMA %.1f MB (%u) | EnTT=%zu | Nav=%d | ozz=%d | miniaudio=%s | verts=%zu tris=%u",
                          cart.meta.title.c_str(), world.hud_mode.c_str(), smooth_fps, smooth_gpu_ms,
                          world.physics.jolt_step_us, world.physics.jolt_active_bodies,
@@ -1827,6 +1841,12 @@ struct ZeroCopyConsoleEngine {
                    << ",\"boss_hp\":" << world.boss_hp << ",\"boss_max_hp\":" << world.boss_max_hp
                    << ",\"boss_posture\":" << world.boss_posture << ",\"boss_max_posture\":" << world.boss_max_posture
                    << ",\"boss_phase\":" << world.boss_phase
+                   << ",\"beat_phase\":" << npd.current_beat_phase()
+                   << ",\"beat_flash\":" << npd.beat_flash_timer
+                   << ",\"crystals\":" << npd.crystals_collected
+                   << ",\"air_jumps\":" << npd.air_jumps_left
+                   << ",\"has_shield\":" << (npd.has_shield ? 1 : 0)
+                   << ",\"magnet_sec\":" << npd.magnet_timer
                    << ",\"banner\":\"" << esc_json(world.hud_banner_timer > 0.0f ? world.hud_banner : "") << "\""
                    << ",\"reloads\":" << hot_reload_count.load()
                    << ",\"luau\":\"" << (luau.is_native_codegen_enabled() ? "ARM64-JIT" : "VM") << "\"}";

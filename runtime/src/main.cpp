@@ -98,13 +98,49 @@ int main(int argc, char** argv) {
             if (npd.py > long_peak) long_peak = npd.py;
         }
         bool no_repeat_hop_ok = (jump_launches == 1) && npd.grounded;
+
+        // Verify Scheme A Tactical Jet Double Jump (mid-air 2nd press -> Velocity Reset + 3D Shockwave Ring!)
+        npd.load_level(0, &phys);
+        npd.objects.clear();
+        float djump_peak = 0.0f;
+        bool djump_triggered = false;
+        for (int f = 0; f < 90; ++f) {
+            adrenoforge::NpdInput in{};
+            in.jump_pressed = (f == 1 || f == 16);
+            in.jump_down = (f >= 1 && f <= 4) || (f >= 16 && f <= 20);
+            in.jump_released = (f == 5 || f == 21);
+            npd.update(1.0f / 60.0f, in, &phys);
+            if (npd.double_jumped) djump_triggered = true;
+            if (npd.py > djump_peak) djump_peak = npd.py;
+        }
+        bool double_jump_ok = djump_triggered && (djump_peak > short_peak + 1.4f);
+
+        // Verify Moving Obstacles + all 4 Collectible Reward Types on Lv.01 & Lv.18!
+        npd.load_level(0, &phys);
+        int reward_types_mask = 0;
+        int moving_hazards = 0;
+        for (const auto& o : npd.objects) {
+            if (o.type == adrenoforge::NpdObjType::Crystal) reward_types_mask |= 1;
+            else if (o.type == adrenoforge::NpdObjType::Shard) reward_types_mask |= 2;
+            else if (o.type == adrenoforge::NpdObjType::ShieldPickup) reward_types_mask |= 4;
+            else if (o.type == adrenoforge::NpdObjType::MagnetPickup) reward_types_mask |= 8;
+            if (o.type == adrenoforge::NpdObjType::HoverSpike || o.type == adrenoforge::NpdObjType::Crusher ||
+                o.type == adrenoforge::NpdObjType::Pendulum || o.type == adrenoforge::NpdObjType::PatrolDrone ||
+                o.type == adrenoforge::NpdObjType::MovingBlock) {
+                moving_hazards++;
+            }
+        }
+        bool rewards_4_ok = (reward_types_mask == 15);
+        bool moving_obstacles_ok = (moving_hazards >= 20);
+
         npd.load_level(17, &phys); // Also verify Lv.18 Boss + high-poly CAD 3D mesh generation!
         std::vector<adrenoforge::Vertex3D> ov, fv;
         std::vector<uint32_t> oi, fi;
         adrenoforge::Vec3f eye{}, tgt{};
         npd.build_3d_scene(ov, oi, fv, fi, phys, eye, tgt);
         bool var_jump_ok = (long_peak > short_peak + 0.65f);
-        bool all_ok = rep.all_passed && (stages_ok == 18) && var_jump_ok && no_repeat_hop_ok && (ov.size() > 4000);
+        bool all_ok = rep.all_passed && (stages_ok == 18) && var_jump_ok && no_repeat_hop_ok &&
+                      double_jump_ok && rewards_4_ok && moving_obstacles_ok && (ov.size() > 4000);
 
         std::cout << std::fixed << std::setprecision(3)
                   << "{\n"
@@ -126,9 +162,13 @@ int main(int argc, char** argv) {
                   << "  \"npd_18_levels_verified\": " << stages_ok << ",\n"
                   << "  \"npd_short_hop_peak_m\": " << short_peak << ",\n"
                   << "  \"npd_long_jump_peak_m\": " << long_peak << ",\n"
+                  << "  \"npd_double_jump_peak_m\": " << djump_peak << ",\n"
+                  << "  \"npd_double_jump_ok\": " << (double_jump_ok ? "true" : "false") << ",\n"
                   << "  \"npd_variable_jump_ok\": " << (var_jump_ok ? "true" : "false") << ",\n"
                   << "  \"npd_no_repeat_hop_ok\": " << (no_repeat_hop_ok ? "true" : "false") << ",\n"
                   << "  \"npd_hold_jump_launches\": " << jump_launches << ",\n"
+                  << "  \"npd_moving_hazards_lv1\": " << moving_hazards << ",\n"
+                  << "  \"npd_4_reward_types_ok\": " << (rewards_4_ok ? "true" : "false") << ",\n"
                   << "  \"npd_3d_verts\": " << ov.size() << "\n"
                   << "}\n";
         return all_ok ? 0 : 6;
