@@ -54,6 +54,7 @@ public class HudOverlayView extends View {
         new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
     public final RectF rectReplayBtn = new RectF();
+    public final RectF rectNextLevelBtn = new RectF();
 
     // Nintendo Candy-Toon Palette
     private static final int CANDY_INK       = Color.rgb(30, 27, 75);    // #1E1B4B deep cartoon indigo
@@ -1048,40 +1049,75 @@ public class HudOverlayView extends View {
         pFill.setColor(Color.argb(145, 26, 36, 86));
         c.drawRect(0, 0, W, H, pFill);
 
-        float cw = 960 * s, ch = 640 * s;
+        float cw = 1020 * s, ch = 660 * s;
         float cx = (W - cw) * 0.5f, cy = (H - ch) * 0.5f;
         drawCandyPill(c, cx, cy, cx + cw, cy + ch, 44 * s, CREAM_TOP, CREAM_BOT, 6.0f * s, 10.0f * s);
 
-        drawOutlinedGradientText(c, victory ? "太棒啦！通关啦！" : "加油！再来一次！", W * 0.5f, cy + 126 * s, 82 * s,
+        drawOutlinedGradientText(c, victory ? "太棒啦！通关啦！" : "加油！再来一次！", W * 0.5f, cy + 120 * s, 82 * s,
             tfCandyTitle, Paint.Align.CENTER,
             victory ? MANGO_TOP : CORAL_TOP, victory ? Color.rgb(255, 132, 54) : CORAL_BOT,
             CANDY_INK, 14 * s, 7 * s);
 
+        pText.setTypeface(tfCandyBold);
+        pText.setTextAlign(Paint.Align.CENTER);
+        pText.setTextSize(28 * s);
+        pText.setColor(BERRY_BOT);
+        c.drawText(stageName + "  ·  座驾：" + skinName, W * 0.5f, cy + 174 * s, pText);
+
         // Big 3-Star Showcase
         for (int i = 0; i < 3; i++) {
-            float sx = W * 0.5f + (i - 1) * 116 * s;
-            float sy = cy + 236 * s + (i == 1 ? -14 * s : 6 * s);
-            drawStarIcon(c, sx, sy, i == 1 ? 46 * s : 38 * s, i < energy, s);
+            float sx = W * 0.5f + (i - 1) * 124 * s;
+            float sy = cy + 278 * s + (i == 1 ? -14 * s : 6 * s);
+            drawStarIcon(c, sx, sy, i == 1 ? 48 * s : 40 * s, i < energy, s);
         }
 
         pText.setTypeface(tfCandyBold);
         pText.setTextAlign(Paint.Align.CENTER);
-        pText.setTextSize(32 * s);
+        pText.setTextSize(31 * s);
         pText.setColor(CANDY_INK);
         c.drawText(String.format("用时 %s   ·   最高连击 %d次   ·   糖果水晶 %d颗",
-            formatTime(clearTime), maxCombo, crystals), W * 0.5f, cy + 382 * s, pText);
+            formatTime(clearTime), Math.max(1, maxCombo), crystals), W * 0.5f, cy + 412 * s, pText);
 
-        // Bouncy Replay Pill
-        float bx = W * 0.5f, by = cy + ch - 110 * s;
-        rectReplayBtn.set(bx - 260 * s, by - 48 * s, bx + 260 * s, by + 48 * s);
-        float sc = 1.0f + 0.025f * (float) Math.sin(tSec * 5.0);
-        c.save();
-        c.scale(sc, sc, bx, by);
-        drawCandyPill(c, rectReplayBtn.left, rectReplayBtn.top, rectReplayBtn.right, rectReplayBtn.bottom,
-            48 * s, MINT_TOP, MINT_BOT, 5.0f * s, 7.0f * s);
-        drawOutlinedText(c, "按 A 再玩一局！", bx, by + 13 * s, 38 * s,
-            tfCandyBold, Paint.Align.CENTER, Color.WHITE, CANDY_INK, 7.0f * s, 2.5f * s);
-        c.restore();
+        float by = cy + ch - 110 * s;
+        if (victory) {
+            int nextLv = (wave % 18) + 1;
+            float nextW = 430 * s, repW = 280 * s, gap = 36 * s;
+            float left0 = W * 0.5f - (nextW + repW + gap) * 0.5f;
+            rectNextLevelBtn.set(left0, by - 48 * s, left0 + nextW, by + 48 * s);
+            rectReplayBtn.set(left0 + nextW + gap, by - 48 * s, left0 + nextW + gap + repW, by + 48 * s);
+
+            float sc = 1.0f + 0.025f * (float) Math.sin(tSec * 5.0);
+            c.save();
+            c.scale(sc, sc, rectNextLevelBtn.centerX(), by);
+            drawCandyPill(c, rectNextLevelBtn.left, rectNextLevelBtn.top, rectNextLevelBtn.right, rectNextLevelBtn.bottom,
+                48 * s, MINT_TOP, MINT_BOT, 5.0f * s, 7.0f * s);
+            drawCandyCircle(c, rectNextLevelBtn.left + 48 * s, by, 26 * s, MANGO_TOP, MANGO_BOT, 3.8f * s, 2.5f * s);
+            drawOutlinedText(c, "A", rectNextLevelBtn.left + 48 * s, by + 10 * s, 30 * s,
+                tfCandyBold, Paint.Align.CENTER, Color.WHITE, CANDY_INK, 5.5f * s, 1.5f * s);
+            drawOutlinedText(c, String.format("进入第 %02d 关！", nextLv), rectNextLevelBtn.centerX() + 26 * s, by + 13 * s, 36 * s,
+                tfCandyBold, Paint.Align.CENTER, Color.WHITE, CANDY_INK, 7.0f * s, 2.5f * s);
+            c.restore();
+
+            drawCandyPill(c, rectReplayBtn.left, rectReplayBtn.top, rectReplayBtn.right, rectReplayBtn.bottom,
+                48 * s, SKY_TOP, SKY_BOT, 4.6f * s, 6.5f * s);
+            drawCandyCircle(c, rectReplayBtn.left + 44 * s, by, 24 * s, CORAL_TOP, CORAL_BOT, 3.4f * s, 2.0f * s);
+            drawOutlinedText(c, "B", rectReplayBtn.left + 44 * s, by + 9 * s, 27 * s,
+                tfCandyBold, Paint.Align.CENTER, Color.WHITE, CANDY_INK, 5.0f * s, 1.5f * s);
+            drawOutlinedText(c, "重玩本关", rectReplayBtn.centerX() + 22 * s, by + 12 * s, 32 * s,
+                tfCandyBold, Paint.Align.CENTER, Color.WHITE, CANDY_INK, 6.2f * s, 2.0f * s);
+        } else {
+            float bx = W * 0.5f;
+            rectReplayBtn.set(bx - 260 * s, by - 48 * s, bx + 260 * s, by + 48 * s);
+            rectNextLevelBtn.setEmpty();
+            float sc = 1.0f + 0.025f * (float) Math.sin(tSec * 5.0);
+            c.save();
+            c.scale(sc, sc, bx, by);
+            drawCandyPill(c, rectReplayBtn.left, rectReplayBtn.top, rectReplayBtn.right, rectReplayBtn.bottom,
+                48 * s, MINT_TOP, MINT_BOT, 5.0f * s, 7.0f * s);
+            drawOutlinedText(c, "按 A 再玩一局！", bx, by + 13 * s, 38 * s,
+                tfCandyBold, Paint.Align.CENTER, Color.WHITE, CANDY_INK, 7.0f * s, 2.5f * s);
+            c.restore();
+        }
     }
 
     // =========================================================================

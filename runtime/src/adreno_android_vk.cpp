@@ -836,6 +836,7 @@ struct ZeroCopyConsoleEngine {
     std::atomic<bool> switch_requested{false};
     std::atomic<bool> cycle_skin_req{false};
     std::atomic<bool> toggle_kids_req{false};
+    std::atomic<bool> next_level_req{false};
     std::atomic<int>  target_fps{120};
     std::atomic<uint32_t> buttons_mask{0};
     std::atomic<uint32_t> buttons_latched{0};
@@ -1329,6 +1330,7 @@ struct ZeroCopyConsoleEngine {
         SceneAnimBank anim_bank;
         NeonPulseDashEngine npd;
         bool prev_npd_jump_down = false;
+        bool npd_wait_jump_release = false;
         auto boot_cartridge = [&](size_t idx, bool start_in_title) {
             theme_id = theme_id_from_cart(carts[idx]);
             world.reset_for_theme(theme_id);
@@ -1464,10 +1466,29 @@ struct ZeroCopyConsoleEngine {
             }
             if (start_game_req.exchange(false)) {
                 paused.store(false);
-                if (world.hud_mode != "PLAYING") { boot_cartridge(active_idx, false); audio.trigger_sfx("sfx_pickup", 0.85f, 1.0f); }
+                if (world.hud_mode != "PLAYING") {
+                    if (world.hud_mode == "VICTORY" && carts[active_idx].meta.id == "neon-pulse-dash") {
+                        npd.level_index = (npd.level_index + 1) % 18;
+                    }
+                    boot_cartridge(active_idx, false);
+                    npd_wait_jump_release = true;
+                    audio.trigger_sfx("sfx_pickup", 0.85f, 1.0f);
+                }
+            }
+            if (next_level_req.exchange(false)) {
+                paused.store(false);
+                if (carts[active_idx].meta.id == "neon-pulse-dash") {
+                    npd.level_index = (npd.level_index + 1) % 18;
+                }
+                boot_cartridge(active_idx, false);
+                npd_wait_jump_release = true;
+                audio.trigger_sfx("sfx_pickup", 0.9f, 1.15f);
             }
             if (restart_req.exchange(false)) {
-                paused.store(false); boot_cartridge(active_idx, false); audio.trigger_sfx("sfx_dash", 0.8f, 1.1f);
+                paused.store(false);
+                boot_cartridge(active_idx, false);
+                npd_wait_jump_release = true;
+                audio.trigger_sfx("sfx_dash", 0.8f, 1.1f);
             }
 
             uint32_t latched = buttons_latched.exchange(0, std::memory_order_relaxed);
@@ -1479,18 +1500,30 @@ struct ZeroCopyConsoleEngine {
             world.gamepad.left_stick_x = stick_x.load(std::memory_order_relaxed);
             world.gamepad.left_stick_y = stick_y.load(std::memory_order_relaxed);
 
+            bool is_paused = paused.load(std::memory_order_relaxed);
+            const auto& cart = carts[active_idx];
+            const bool is_npd = (cart.meta.id == "neon-pulse-dash");
+
             if ((world.hud_mode == "TITLE" || world.hud_mode == "VICTORY" || world.hud_mode == "DEFEAT") &&
                 world.gamepad.was_pressed(Button::A)) {
-                paused.store(false); boot_cartridge(active_idx, false); audio.trigger_sfx("sfx_pickup", 0.9f, 1.05f);
+                paused.store(false);
+                if (is_npd && world.hud_mode == "VICTORY") {
+                    npd.level_index = (npd.level_index + 1) % 18;
+                }
+                boot_cartridge(active_idx, false);
+                npd_wait_jump_release = true;
+                audio.trigger_sfx("sfx_pickup", 0.9f, 1.05f);
+            } else if (is_npd && (world.hud_mode == "VICTORY" || world.hud_mode == "DEFEAT") &&
+                       world.gamepad.was_pressed(Button::B)) {
+                paused.store(false);
+                boot_cartridge(active_idx, false);
+                npd_wait_jump_release = true;
+                audio.trigger_sfx("sfx_dash", 0.8f, 1.1f);
             }
             if (world.gamepad.was_pressed(Button::Select)) {
                 show_imgui = !show_imgui;
                 audio.trigger_sfx("sfx_pickup", 0.45f, show_imgui ? 1.4f : 0.9f);
             }
-
-            bool is_paused = paused.load(std::memory_order_relaxed);
-            const auto& cart = carts[active_idx];
-            const bool is_npd = (cart.meta.id == "neon-pulse-dash");
 
             if (is_npd && (cycle_skin_req.exchange(false) ||
                 (world.hud_mode == "TITLE" && world.gamepad.was_pressed(Button::Y)))) {
@@ -1522,9 +1555,17 @@ struct ZeroCopyConsoleEngine {
 
             if (!is_paused && world.hud_mode == "PLAYING") {
                 if (is_npd) {
+                    bool raw_a_down = world.gamepad.is_down(Button::A);
+                    bool raw_a_pressed = world.gamepad.was_pressed(Button::A);
+                    if (npd_wait_jump_release) {
+                        if (!raw_a_down) npd_wait_jump_release = false;
+                        raw_a_down = false;
+                        raw_a_pressed = false;
+                        prev_npd_jump_down = false;
+                    }
                     NpdInput nin{};
-                    nin.jump_down = world.gamepad.is_down(Button::A);
-                    nin.jump_pressed = world.gamepad.was_pressed(Button::A);
+                    nin.jump_down = raw_a_down;
+                    nin.jump_pressed = raw_a_pressed;
                     nin.jump_released = (!nin.jump_down && prev_npd_jump_down);
                     prev_npd_jump_down = nin.jump_down;
                     nin.dash_pressed = world.gamepad.was_pressed(Button::R2) || world.gamepad.was_pressed(Button::Y);
@@ -1546,6 +1587,8 @@ struct ZeroCopyConsoleEngine {
                     world.hud_wave = npd.level_index + 1;
                     world.hud_total_waves = 18;
                     world.hud_combo = npd.combo;
+                    world.hud_max_combo = npd.max_combo;
+                    world.hud_clear_time = npd.elapsed;
                     world.hud_banner = npd.banner;
                     world.hud_banner_timer = npd.banner_timer;
                     if (npd.current_meta().has_boss && npd.boss_hp > 0) {
@@ -1565,6 +1608,13 @@ struct ZeroCopyConsoleEngine {
                         }
                     }
                     npd.sfx_queue.clear();
+                    if (npd.cleared) {
+                        world.hud_hp = 100;
+                        world.hud_mode = "VICTORY";
+                        world.hud_clear_time = npd.elapsed;
+                        world.hud_max_combo = npd.max_combo;
+                        pending_haptics_ms.store(45u, std::memory_order_relaxed);
+                    }
                 }
                 if (!luau.tick_update(dt, luau_err)) LOGE("Luau tick error: %s", luau_err.c_str());
             } else {
@@ -1978,6 +2028,9 @@ JNIEXPORT void JNICALL Java_com_adrenoforge_launcher_MainActivity_nativeCycleSki
 }
 JNIEXPORT void JNICALL Java_com_adrenoforge_launcher_MainActivity_nativeToggleKidsMode(JNIEnv*, jobject) {
     if (adrenoforge::g_engine) adrenoforge::g_engine->toggle_kids_req.store(true);
+}
+JNIEXPORT void JNICALL Java_com_adrenoforge_launcher_MainActivity_nativeNextLevel(JNIEnv*, jobject) {
+    if (adrenoforge::g_engine) adrenoforge::g_engine->next_level_req.store(true);
 }
 JNIEXPORT void JNICALL Java_com_adrenoforge_launcher_MainActivity_nativeSetInput(
     JNIEnv*, jobject, jint buttons_mask, jfloat stick_x, jfloat stick_y

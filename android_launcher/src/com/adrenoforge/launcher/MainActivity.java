@@ -35,6 +35,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
     private native void nativeSwitchCartridge();
     private native void nativeCycleSkin();
     private native void nativeToggleKidsMode();
+    private native void nativeNextLevel();
     private native void nativeSetInput(int buttonsMask, float stickX, float stickY);
     private native int nativePollHapticsMs();
     private native String nativeGetStatsJson();
@@ -279,7 +280,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
                 return true;
             }
             if ("VICTORY".equals(hudView.mode) || "DEFEAT".equals(hudView.mode)) {
-                nativeRestartGame();
+                if (isNpd && "VICTORY".equals(hudView.mode)) {
+                    if (hudView.rectReplayBtn.contains(x, y)) {
+                        nativeRestartGame();
+                    } else {
+                        nativeNextLevel();
+                    }
+                } else {
+                    nativeRestartGame();
+                }
                 return true;
             }
             if (hudView.rectPauseBtn.contains(x, y)) {

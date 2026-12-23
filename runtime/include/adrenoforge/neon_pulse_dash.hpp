@@ -207,22 +207,20 @@ public:
 
     void toggle_kids_mode(Physics3DWorld* phys = nullptr) {
         kids_mode = !kids_mode;
-        const auto& m = current_meta();
-        speed = kBaseSpeed * m.speed_scale * (kids_mode ? 0.72f : 1.0f);
-        hearts = max_hearts;
+        load_level(level_index, phys);
         sfx_queue.push_back({"sfx_beat_perfect", 0.78f, kids_mode ? 1.15f : 0.92f});
-        banner = kids_mode ? "💗 宝宝糖果模式开启：3颗红心+彩虹旗！" : "🔥 挑战冲刺模式开启：全速竞速！";
+        banner = kids_mode ? "💗 宝宝糖果模式：3颗红心 + 彩虹旗！" : "🔥 挑战冲刺模式：全速3分钟赛道！";
         banner_timer = 1.8f;
-        (void)phys;
     }
 
-    // 3-Minute Campaign Progression, Checkpoints & Boss
+    // Campaign Progression, Checkpoints & Boss
     bool practice_mode = false;
     bool iron_pulse_1cc = true; // True until player hits a relay/dies
     bool chase_camera = false;
     int attempt = 1;
     int score = 0;
     int combo = 1;
+    int max_combo = 1;
     int shards_collected = 0;
     int boss_hp = 6;
     int boss_max_hp = 6;
@@ -316,11 +314,13 @@ public:
         bpm = m.bpm;
         const float base_lvl_speed = kBaseSpeed * m.speed_scale;
         speed = base_lvl_speed * (kids_mode ? 0.72f : 1.0f);
-        course_len = base_lvl_speed * m.duration_sec; // Full 5-Act campaign track geometry
+        // Mario-Kart ~85s race length in Kids Mode; full ~3-minute endurance course in Challenge Mode!
+        course_len = kids_mode ? (speed * (82.0f + m.stars * 3.5f)) : (base_lvl_speed * m.duration_sec);
         chase_camera = m.default_chase_cam;
         attempt = 1;
         iron_pulse_1cc = true;
         hearts = max_hearts;
+        elapsed = 0.0f;
         checkpoints.clear();
         build_5act_course(m);
         reset_to_checkpoint(false, phys);
@@ -367,6 +367,8 @@ public:
         if (!use_cp) {
             score = 0;
             combo = 1;
+            max_combo = 1;
+            elapsed = 0.0f;
             shards_collected = 0;
             crystals_collected = 0;
             perfect_beats = 0;
@@ -392,7 +394,7 @@ public:
         }
     }
 
-    // Deterministic 5-Act Full ~3-Minute Level Generator with Moving 3D Obstacles & 4 Distinct Reward Items!
+    // Deterministic 5-Act Level Generator with Moving 3D Obstacles & 4 Distinct Reward Items!
     void build_5act_course(const NpdLevelMeta& m) {
         objects.clear();
         uint32_t seed = 0x51A7E001u ^ static_cast<uint32_t>(m.id * 2654435761u);
@@ -410,7 +412,7 @@ public:
         };
 
         const float base_lvl_speed = kBaseSpeed * m.speed_scale;
-        const float beat_dx = base_lvl_speed * (60.0f / m.bpm); // World meters per single musical beat
+        const float beat_dx = speed * (60.0f / m.bpm); // Matches actual running speed so every beat jump fits cleanly!
         const float act2_x = course_len * 0.20f;
         const float act3_x = course_len * 0.42f;
         const float act4_x = course_len * 0.62f;
@@ -423,13 +425,15 @@ public:
             objects.push_back({NpdObjType::RelayGate, rx, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, rx, 0.0f});
         }
 
-        // Place 3 High-Risk Gold Beat Shards across Act 2, Act 4, Act 5 (Double-Jump high-arc rewards!)
-        const float shard_xs[3] = { course_len * 0.31f, course_len * 0.71f, course_len * 0.90f };
+        // Place 3 Reachable Gold Stars across 28%, 58%, 88% with crystal jump-guide arcs leading right to each star!
+        const float shard_xs[3] = { course_len * 0.28f, course_len * 0.58f, course_len * 0.88f };
+        const float shard_y = kids_mode ? 2.55f : 3.25f;
         for (int s = 0; s < 3; ++s) {
-            objects.push_back({NpdObjType::Shard, shard_xs[s], 4.10f, 0.8f, 0.8f, 4.10f, 0.0f, 0.0f, false, shard_xs[s], static_cast<float>(s)});
+            objects.push_back({NpdObjType::Shard, shard_xs[s], shard_y, 0.9f, 0.9f, shard_y, 0.0f, 0.0f, false, shard_xs[s], static_cast<float>(s)});
+            add_crystal_arc(shard_xs[s] - 2.4f, 1.15f, shard_y - 0.15f, 3, 1.15f);
         }
 
-        // Act 3 Form-Shift Portals (Valkyrie Ship or Anti-Grav Reactor)
+        // Act 3 Form-Shift Portals (Mario-Kart Hang-Glider or Anti-Grav)
         bool in_ship_zone = false;
         bool in_grav_zone = false;
         if (m.has_ship) {
@@ -444,23 +448,25 @@ public:
             objects.push_back({NpdObjType::PortalGravNorm, act5_x - beat_dx * 4.0f, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act5_x - beat_dx * 4.0f, 0.0f});
         }
 
-        // Opening Showcase Set-Pieces (x = 16 .. 68m): immediately show moving obstacles + rich 3D shapes + all 4 rewards!
-        add_crystal_arc(14.5f, 1.3f, 2.85f, 4, 1.35f);
-        objects.push_back({NpdObjType::HoverSpike, 18.0f, 0.0f, 1.0f, 1.35f, 0.0f, 1.85f, 2.2f, false, 18.0f, 0.0f});
-        objects.push_back({NpdObjType::MovingBlock, 27.0f, 1.45f, 4.6f, 0.55f, 1.45f, 0.65f, 2.1f, false, 27.0f, 0.5f});
-        objects.push_back({NpdObjType::ShieldPickup, 31.5f, 3.65f, 0.85f, 0.85f, 3.65f, 0.0f, 0.0f, false, 31.5f, 0.0f});
-        objects.push_back({NpdObjType::Pendulum, 42.0f, 2.2f, 1.2f, 1.2f, 5.85f, 0.68f, 2.4f, false, 42.0f, 0.0f});
+        // Opening Showcase Set-Pieces (x = 16 .. 68m): immediately show moving obstacles + reachable rewards!
+        const float pup_y = kids_mode ? 2.45f : 3.25f;
+        add_crystal_arc(14.5f, 1.3f, 2.65f, 4, 1.35f);
+        objects.push_back({NpdObjType::HoverSpike, 18.0f, 0.0f, 1.0f, 1.35f, 0.0f, 1.65f, 2.1f, false, 18.0f, 0.0f});
+        objects.push_back({NpdObjType::MovingBlock, 27.0f, 1.45f, 4.6f, 0.55f, 1.45f, 0.60f, 2.0f, false, 27.0f, 0.5f});
+        objects.push_back({NpdObjType::ShieldPickup, 31.5f, pup_y, 0.85f, 0.85f, pup_y, 0.0f, 0.0f, false, 31.5f, 0.0f});
+        objects.push_back({NpdObjType::Pendulum, 42.0f, 2.2f, 1.2f, 1.2f, 5.85f, 0.65f, 2.3f, false, 42.0f, 0.0f});
         add_crystal_arc(40.0f, 1.15f, 1.85f, 4, 1.25f);
-        objects.push_back({NpdObjType::MagnetPickup, 51.0f, 3.80f, 0.85f, 0.85f, 3.80f, 0.0f, 0.0f, false, 51.0f, 0.0f});
-        objects.push_back({NpdObjType::PatrolDrone, 54.5f, 2.15f, 1.2f, 0.8f, 2.15f, 1.05f, 2.8f, false, 54.5f, 1.2f});
+        objects.push_back({NpdObjType::MagnetPickup, 51.0f, pup_y, 0.85f, 0.85f, pup_y, 0.0f, 0.0f, false, 51.0f, 0.0f});
+        objects.push_back({NpdObjType::PatrolDrone, 54.5f, 2.55f, 1.2f, 0.8f, 2.55f, kids_mode ? 0.72f : 1.0f, 2.5f, false, 54.5f, 1.2f});
         objects.push_back({NpdObjType::Crusher, 66.0f, 2.6f, 1.6f, 2.8f, 5.75f, 2.75f, m.bpm / 60.0f, false, 66.0f, 0.0f});
-        add_crystal_arc(63.5f, 1.10f, 2.40f, 5, 1.30f);
+        add_crystal_arc(63.5f, 1.10f, 2.30f, 5, 1.30f);
 
-        // Populate every 2.5-3.6 beats along the full ~3-minute course with dynamic moving obstacles & reward ribbons!
+        // Populate every 2.8-3.8 beats along the course with dynamic moving obstacles & reward ribbons!
         float x = 76.0f;
         int boss_nodes_placed = 0;
         int setpiece_idx = 0;
-        while (x < course_len - 16.0f) {
+        (void)base_lvl_speed;
+        while (x < course_len - 18.0f) {
             if (std::fabs(x - act3_x) < beat_dx * 2.5f ||
                 std::fabs(x - act4_x) < beat_dx * 2.5f ||
                 std::fabs(x - act5_x) < beat_dx * 2.5f) {
@@ -474,22 +480,23 @@ public:
                              (m.has_ship && x > act4_x + beat_dx * 6.0f && x < act5_x - beat_dx * 4.0f)));
 
             float r = next_r();
-            float spacing_beats = (x > act4_x) ? 2.5f : (x > act2_x ? 3.0f : 3.5f);
-            if (m.stars >= 5) spacing_beats *= 0.88f;
+            float spacing_beats = (x > act4_x) ? 2.7f : (x > act2_x ? 3.2f : 3.7f);
+            if (kids_mode) spacing_beats *= 1.15f;
+            if (m.stars >= 5) spacing_beats *= 0.90f;
             setpiece_idx++;
 
-            // Periodic Emerald Shield & Violet-Gold Hyper-Magnet powerups along the 3-minute journey!
-            if ((setpiece_idx % 9) == 0) {
-                objects.push_back({NpdObjType::ShieldPickup, x - beat_dx * 0.8f, 3.70f, 0.85f, 0.85f, 3.70f, 0.0f, 0.0f, false, x - beat_dx * 0.8f, 0.0f});
-            } else if ((setpiece_idx % 11) == 0) {
-                objects.push_back({NpdObjType::MagnetPickup, x - beat_dx * 0.8f, 3.85f, 0.85f, 0.85f, 3.85f, 0.0f, 0.0f, false, x - beat_dx * 0.8f, 0.0f});
+            // Periodic Mint Shield & Berry Star-Magnet powerups at reachable jump height!
+            if ((setpiece_idx % 8) == 0) {
+                objects.push_back({NpdObjType::ShieldPickup, x - beat_dx * 0.8f, pup_y, 0.85f, 0.85f, pup_y, 0.0f, 0.0f, false, x - beat_dx * 0.8f, 0.0f});
+            } else if ((setpiece_idx % 10) == 0) {
+                objects.push_back({NpdObjType::MagnetPickup, x - beat_dx * 0.8f, pup_y, 0.85f, 0.85f, pup_y, 0.0f, 0.0f, false, x - beat_dx * 0.8f, 0.0f});
             }
 
             if (in_ship_zone) {
                 bool ceil_mount = (r > 0.5f);
-                float sy = ceil_mount ? 3.55f : 1.40f;
-                float amp = m.has_moving_saw ? 0.90f : 0.45f;
-                objects.push_back({NpdObjType::Saw, x, sy, 2.0f, 2.0f, sy, amp, 2.4f + m.stars * 0.15f, ceil_mount, x, r * 6.28f});
+                float sy = ceil_mount ? 3.60f : 1.35f;
+                float amp = m.has_moving_saw ? 0.78f : 0.40f;
+                objects.push_back({NpdObjType::Saw, x, sy, 2.0f, 2.0f, sy, amp, 2.3f + m.stars * 0.14f, ceil_mount, x, r * 6.28f});
                 add_crystal_arc(x - 1.5f, ceil_mount ? 1.4f : 3.5f, ceil_mount ? 1.7f : 3.8f, 3, 1.4f);
                 if (m.has_barrier && r > 0.72f) {
                     objects.push_back({NpdObjType::Barrier, x + beat_dx * 1.4f, 1.15f, 0.6f, 2.6f, 1.15f, 0.0f, 0.0f, false, x + beat_dx * 1.4f, 0.0f});
@@ -498,55 +505,47 @@ public:
                 objects.push_back({NpdObjType::SpikeTop, x, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false, x, 0.0f});
                 add_crystal_arc(x - 1.5f, 2.8f, 1.9f, 3, 1.4f);
                 if (r > 0.62f) {
-                    objects.push_back({NpdObjType::PatrolDrone, x + beat_dx * 1.1f, 2.4f, 1.2f, 0.8f, 2.4f, 1.1f, 2.8f, false, x + beat_dx * 1.1f, r * 6.28f});
+                    objects.push_back({NpdObjType::PatrolDrone, x + beat_dx * 1.1f, 2.5f, 1.2f, 0.8f, 2.5f, kids_mode ? 0.75f : 1.0f, 2.6f, false, x + beat_dx * 1.1f, r * 6.28f});
                 }
             } else {
                 if (m.has_boss && boss_nodes_placed < boss_max_hp && x > act2_x + boss_nodes_placed * (course_len * 0.11f)) {
                     objects.push_back({NpdObjType::BossNode, x, 1.2f, 0.8f, 2.6f, 1.2f, 0.0f, 0.0f, false, x, 0.0f});
                     boss_nodes_placed++;
                 } else if (m.has_barrier && r < 0.14f) {
-                    // Breakable Laser Shield + Double-Jump bonus crystal ribbon behind it!
                     objects.push_back({NpdObjType::Barrier, x, 0.0f, 0.6f, 2.8f, 0.0f, 0.0f, 0.0f, false, x, 0.0f});
-                    add_crystal_arc(x + 1.5f, 1.5f, 3.4f, 4, 1.2f);
+                    add_crystal_arc(x + 1.5f, 1.5f, 3.1f, 4, 1.2f);
                 } else if (r < 0.27f) {
-                    // Swinging Plasma Mace Pendulum + low/high crystal decision!
                     objects.push_back({NpdObjType::Pendulum, x, 2.2f, 1.2f, 1.2f, 5.85f, 0.65f + m.stars * 0.03f, 2.3f + m.stars * 0.18f, false, x, r * 6.28f});
-                    add_crystal_arc(x - 1.8f, 1.2f, 2.6f, 4, 1.2f);
+                    add_crystal_arc(x - 1.8f, 1.2f, 2.5f, 4, 1.2f);
                 } else if (r < 0.39f) {
-                    // Beat-Synced Hydraulic Crusher Pillar descending from overhead gantry!
                     objects.push_back({NpdObjType::Crusher, x, 2.6f, 1.6f, 2.8f, 5.75f, 2.75f, m.bpm / 60.0f, false, x, (setpiece_idx & 1) ? 3.14159f : 0.0f});
                     add_crystal_arc(x - 1.8f, 1.1f, 2.2f, 4, 1.2f);
                 } else if (r < 0.51f) {
-                    // Rail-Sliding Patrol Laser Turret (moves horizontally along glowing rail!)
-                    objects.push_back({NpdObjType::HoverSpike, x, 0.0f, 1.0f, 1.35f, 0.0f, 1.95f, 2.1f + m.stars * 0.16f, false, x, r * 6.28f});
-                    add_crystal_arc(x - 2.0f, 1.5f, 3.3f, 4, 1.35f);
+                    objects.push_back({NpdObjType::HoverSpike, x, 0.0f, 1.0f, 1.35f, 0.0f, 1.75f, 2.0f + m.stars * 0.15f, false, x, r * 6.28f});
+                    add_crystal_arc(x - 2.0f, 1.5f, 3.0f, 4, 1.35f);
                 } else if (r < 0.63f) {
-                    // Hovering Winged Patrol Drone + optional Golden Gyro Orb above!
-                    objects.push_back({NpdObjType::PatrolDrone, x, 2.25f, 1.2f, 0.8f, 2.25f, 1.10f, 2.6f + m.stars * 0.15f, false, x, r * 6.28f});
+                    objects.push_back({NpdObjType::PatrolDrone, x, 2.60f, 1.2f, 0.8f, 2.60f, kids_mode ? 0.72f : 1.05f, 2.4f + m.stars * 0.14f, false, x, r * 6.28f});
                     if (m.has_orb) {
-                        objects.push_back({NpdObjType::Orb, x + 0.5f, 3.85f, 1.4f, 1.4f, 3.85f, 0.0f, 0.0f, false, x + 0.5f, 0.0f});
+                        objects.push_back({NpdObjType::Orb, x + 0.5f, 3.65f, 1.4f, 1.4f, 3.65f, 0.0f, 0.0f, false, x + 0.5f, 0.0f});
                     }
                     add_crystal_arc(x - 1.5f, 1.0f, 1.4f, 3, 1.4f);
                 } else if (r < 0.75f) {
-                    // Gliding Maglev Sky-Platform (Vertical Moving Elevator Deck!) + crystal trail
-                    objects.push_back({NpdObjType::MovingBlock, x, 1.75f, 4.8f, 0.58f, 1.75f, 0.82f, 2.0f + m.stars * 0.12f, false, x, r * 6.28f});
-                    add_crystal_arc(x + 0.6f, 2.8f, 4.1f, 4, 1.15f);
+                    objects.push_back({NpdObjType::MovingBlock, x, 1.70f, 4.8f, 0.58f, 1.70f, 0.75f, 2.0f + m.stars * 0.12f, false, x, r * 6.28f});
+                    add_crystal_arc(x + 0.6f, 2.6f, 3.6f, 4, 1.15f);
                     x += 4.2f;
                 } else if (r < 0.86f) {
-                    // Hydraulic Golden Catapult over twin plasma turrets + soaring double-jump crystal arc!
                     NpdObjType ptype = (m.has_slam_pad && r > 0.80f) ? NpdObjType::SuperPad : NpdObjType::Pad;
                     objects.push_back({ptype, x, 0.0f, 1.5f, 0.35f, 0.0f, 0.0f, 0.0f, false, x, 0.0f});
                     objects.push_back({NpdObjType::Spike, x + 3.0f, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false, x + 3.0f, 0.0f});
                     objects.push_back({NpdObjType::Spike, x + 4.35f, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false, x + 4.35f, 0.0f});
-                    add_crystal_arc(x + 1.4f, 2.4f, 4.3f, 5, 1.25f);
+                    add_crystal_arc(x + 1.4f, 2.4f, 3.9f, 5, 1.25f);
                     x += beat_dx * 1.4f;
                 } else if (m.has_laser_gate && r > 0.93f) {
                     objects.push_back({NpdObjType::LaserGate, x, 0.0f, 0.6f, 2.8f, 0.0f, 0.0f, m.bpm / 60.0f, false, x, 0.0f});
                 } else {
-                    // Classic High Maglev Deck + static plasma turret guard
-                    float h = (m.id == 1 && x < act2_x) ? 1.45f : 2.10f;
+                    float h = (m.id == 1 && x < act2_x) ? 1.45f : 2.00f;
                     objects.push_back({NpdObjType::Block, x, 0.0f, 4.8f, h, 0.0f, 0.0f, 0.0f, false, x, 0.0f});
-                    add_crystal_arc(x + 0.6f, h + 0.85f, h + 1.65f, 4, 1.1f);
+                    add_crystal_arc(x + 0.6f, h + 0.80f, h + 1.55f, 4, 1.1f);
                     x += 4.2f;
                 }
             }
@@ -1085,6 +1084,8 @@ public:
             }
         }
 
+        if (combo > max_combo) max_combo = combo;
+
         trail.push_back({px, py, 0.0f});
         if (trail.size() > 28) trail.erase(trail.begin());
 
@@ -1208,6 +1209,25 @@ public:
             float pop_r = 0.42f + beat_pulse * 0.08f;
             mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.45f, -3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 12, 7, coral_col, toon_mat);
             mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.45f,  3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 12, 7, mango_col, toon_mat);
+        }
+
+        // 2.5 Festive Mario-Kart Checkered Finish Line Arch right at x = course_len!
+        if (std::fabs(course_len - px) < 62.0f) {
+            float fx = course_len;
+            for (float fz : {-3.15f, 3.15f}) {
+                mesh3d::push_cylinder(op_v, op_i, {fx, 3.35f, fz}, 0.34f, 0.34f, 3.35f, {0,0,0}, 14, coral_col, toon_mat);
+                for (int r = 0; r < 4; ++r) {
+                    mesh3d::push_torus(op_v, op_i, {fx, 1.1f + r * 1.45f, fz}, 0.37f, 0.08f, {0,0,0}, 16, 6, (r & 1) ? mango_col : snow_col, toon_mat);
+                }
+                mesh3d::push_ellipsoid(op_v, op_i, {fx, 7.15f, fz}, {0.54f, 0.54f, 0.54f}, {0, elapsed * 2.0f, 0}, 12, 8, mango_col, gold_em);
+            }
+            // Checkered black-and-white Mario-Kart overhead finish banner + ground finish strip!
+            for (int c = 0; c < 10; ++c) {
+                float cz = -2.70f + c * 0.60f;
+                mesh3d::push_beveled_box(op_v, op_i, {fx, 6.45f, cz}, {0.36f, 0.30f, 0.30f}, 0.04f, {0,0,0}, (c & 1) ? snow_col : ink_col, toon_mat);
+                mesh3d::push_beveled_box(op_v, op_i, {fx, 5.85f, cz}, {0.36f, 0.30f, 0.30f}, 0.04f, {0,0,0}, (c & 1) ? ink_col : snow_col, toon_mat);
+                mesh3d::push_beveled_box(op_v, op_i, {fx, 0.04f, cz * 0.80f}, {0.55f, 0.02f, 0.24f}, 0.01f, {0,0,0}, (c & 1) ? snow_col : ink_col, toon_mat);
+            }
         }
 
         // Background Pastel Toy-Town Macaron Towers + 3D Floating Fluffy Cumulus Cloud Puffs!
