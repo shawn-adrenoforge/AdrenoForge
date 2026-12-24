@@ -1612,25 +1612,33 @@ struct ZeroCopyConsoleEngine {
                         world.boss_name.clear();
                         world.boss_max_hp = 0.0f;
                     }
+                    auto push_packed_haptic = [&](uint32_t pat_id, uint32_t fallback_ms) {
+                        uint32_t packed = (pat_id << 16) | (fallback_ms & 0xFFFFu);
+                        uint32_t cur = pending_haptics_ms.load(std::memory_order_relaxed);
+                        while ((cur >> 16) < pat_id || cur == 0u) {
+                            if (pending_haptics_ms.compare_exchange_weak(cur, packed, std::memory_order_relaxed)) break;
+                        }
+                    };
                     for (const auto& s : npd.sfx_queue) {
                         audio.trigger_sfx(s.id, s.vol, s.pitch, 0.0f);
-                        std::string sid(s.id);
-                        if (sid.find("dash") != std::string::npos) {
-                            pending_haptics_ms.store(28u, std::memory_order_relaxed);
-                        } else if (sid.find("double_jump") != std::string::npos ||
-                                   sid.find("beat_perfect") != std::string::npos ||
-                                   sid.find("shield_break") != std::string::npos) {
-                            pending_haptics_ms.store(14u, std::memory_order_relaxed);
-                        }
                     }
                     npd.sfx_queue.clear();
+                    uint8_t best_h = 0;
+                    for (uint8_t h : npd.haptic_queue) {
+                        if (h > best_h) best_h = h;
+                    }
+                    npd.haptic_queue.clear();
+                    if (best_h > 0) {
+                        static constexpr uint32_t kFallbackMs[10] = {0, 26, 48, 48, 85, 75, 220, 180, 190, 260};
+                        push_packed_haptic(static_cast<uint32_t>(best_h), kFallbackMs[std::min<uint8_t>(best_h, 9)]);
+                    }
                     if (npd.cleared) {
                         world.hud_hp = 100;
                         world.hud_mode = "VICTORY";
                         victory_lock_timer = 1.25f;
                         world.hud_clear_time = npd.elapsed;
                         world.hud_max_combo = npd.max_combo;
-                        pending_haptics_ms.store(45u, std::memory_order_relaxed);
+                        push_packed_haptic(9u, 260u);
                     }
                 }
                 if (!luau.tick_update(dt, luau_err)) LOGE("Luau tick error: %s", luau_err.c_str());
@@ -1652,8 +1660,9 @@ struct ZeroCopyConsoleEngine {
                 npd.build_3d_scene(op_v, op_i, fx_v, fx_i, world.physics, eye, tgt);
                 smooth_cam_x = npd.px;
                 smooth_cam_y = npd.py;
-                // DYNAMIC MARIO-KART 8 FOV WARP (38 deg -> 53.5 deg hyperspeed kick during Super Nitro Boost!)
-                float fov_deg = 38.0f + std::clamp(npd.boost_fov_spring.value, 0.0f, 1.25f) * 15.5f;
+                // Gentle, silky Mario-Kart speed FOV glide (+2.2 deg Side / +4.5 deg Chase over ~0.38s — ZERO sudden fish-eye pop!)
+                float fov_span = 2.2f + 2.3f * std::clamp(npd.cam_chase_blend.value, 0.0f, 1.0f);
+                float fov_deg = 40.0f + std::clamp(npd.boost_fov_spring.value, 0.0f, 1.0f) * fov_span;
                 Mat4 npd_proj = Mat4::mul(pre_rot_mat, Mat4::perspective(fov_deg * 3.14159265f / 180.0f, aspect, 0.2f, 95.0f));
                 ubo.viewProj = Mat4::mul(npd_proj, Mat4::look_at(eye, tgt, {0, 1, 0}));
                 // Activate Nintendo Candy-Toon 3-Band Cel-Shading & Sunny Cumulus Sky + GPU Boost Overdrive!

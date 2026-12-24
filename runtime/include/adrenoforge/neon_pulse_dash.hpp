@@ -265,6 +265,19 @@ public:
     std::string banner = "第1关 · 棉花糖晴空赛道";
     float banner_timer = 2.5f;
 
+    enum class NpdHaptic : uint8_t {
+        None = 0,
+        CrystalTick    = 1, // Crisp light jewel tick
+        JumpPop        = 2, // Snappy spring takeoff / double jump / pad
+        LandThud       = 3, // Solid wheel touchdown
+        StarPickup     = 4, // Celebratory double-beat pickup (Star / Shield / Magnet / Portal)
+        BoostPurr      = 5, // Rhythmic sustained turbine pulse while boosting
+        BoostIgnite    = 6, // Heavy roaring turbine launch waveform
+        SmashCrunch    = 7, // Crunchy double-punch when shattering 3D obstacles / ground slam
+        DamageHit      = 8, // Sharp triple-buzz warning on hit / shield break
+        VictoryFanfare = 9  // Celebratory level-clear fanfare
+    };
+
     std::vector<NpdObject> objects;
     std::vector<NpdCheckpoint> checkpoints;
     std::vector<Vec3f> trail;
@@ -272,6 +285,12 @@ public:
     std::vector<NpdSmashChunk> smash_chunks;
     std::vector<NpdShockRing> shock_rings;
     std::vector<NpdSfxEvent> sfx_queue;
+    std::vector<uint8_t> haptic_queue;
+    float boost_haptic_accum = 0.0f;
+
+    void emit_haptic(NpdHaptic h) {
+        if (h != NpdHaptic::None) haptic_queue.push_back(static_cast<uint8_t>(h));
+    }
 
     float current_beat_phase() const {
         if (synced_beat_phase >= 0.0f) return synced_beat_phase;
@@ -845,6 +864,7 @@ public:
         dash_cd = from_pad ? 0.0f : dash_cd_max;
         boost_flash = 0.16f;
         boost_ring_accum = 0.0f;
+        boost_haptic_accum = -0.22f; // Let the 515ms ignition surge finish before sustained engine purrs begin
         hitstop_timer = 0.022f; // Crisp ignition punch before launch
         shake = kids_mode ? 0.12f : 0.18f;
         kart_wheelie_spring.velocity += 5.4f;  // Natural Mario-Kart front-wheel lift!
@@ -854,6 +874,7 @@ public:
         slamming = false;
         air_jumps_left = 1;
         sfx_queue.push_back({"sfx_dash", 0.98f, from_pad ? 1.15f : (on_beat ? 1.12f : 1.02f)});
+        emit_haptic(NpdHaptic::BoostIgnite);
 
         // Single crisp aerodynamic Prandtl-Glauert Mach condensation ring expanding behind the nose!
         emit_shock_ring(px - 0.10f, py + 0.18f, 0.0f, 2.35f, 0.86f, 0.96f, 1.00f, 0.26f, true);
@@ -911,6 +932,7 @@ public:
         shake = kids_mode ? 0.16f : 0.24f;
         squash_spring.velocity -= 3.2f; // Tactile bumper crunch!
         sfx_queue.push_back({"sfx_hit_heavy", 0.92f, 1.12f + rand01() * 0.16f});
+        emit_haptic(NpdHaptic::SmashCrunch);
         emit_shock_ring(hit_x, hit_y, 0.0f, 2.95f, r1, g1, b1, 0.36f, true);
         emit_burst(hit_x, hit_y, 0.0f, r1, g1, b1, 24, 11.5f, 0.15f, 0.50f, -14.0f);
         emit_burst(hit_x, hit_y, 0.0f, r2, g2, b2, 18, 9.5f, 0.14f, 0.46f, -12.0f);
@@ -941,6 +963,7 @@ public:
             shake = kids_mode ? 0.08f : 0.28f;
             air_jumps_left = 1;
             sfx_queue.push_back({"sfx_shield_break", 0.90f, 1.05f});
+            emit_haptic(NpdHaptic::DamageHit);
             emit_shock_ring(px, py, 0.0f, 2.65f, 0.10f, 0.98f, 0.58f, 0.45f);
             emit_burst(px, py, 0.0f, 0.10f, 0.98f, 0.58f, 36, 9.0f, 0.15f, 0.50f, -8.0f);
             banner = "🛡️ 糖果护盾挡住啦！继续冲！";
@@ -961,6 +984,7 @@ public:
                 air_jumps_left = 1;
                 if (!ship_mode && pvy * grav < 7.0f) pvy = 8.4f * grav;
                 sfx_queue.push_back({"sfx_boing", 0.85f, 1.05f});
+                emit_haptic(NpdHaptic::DamageHit);
                 emit_shock_ring(px, py, 0.0f, 2.2f, 1.0f, 0.48f, 0.72f, 0.40f);
                 emit_burst(px, py, 0.0f, 1.0f, 0.52f, 0.76f, 24, 7.5f, 0.14f, 0.48f, -10.0f);
                 emit_burst(px, py, 0.0f, 1.0f, 0.86f, 0.18f, 18, 6.8f, 0.13f, 0.45f, -9.0f);
@@ -972,6 +996,7 @@ public:
             hearts = max_hearts;
             attempt++;
             sfx_queue.push_back({"sfx_boing", 0.82f, 0.92f});
+            emit_haptic(NpdHaptic::DamageHit);
             emit_burst(px, py, 0.0f, 1.0f, 0.65f, 0.85f, 34, 8.2f, 0.15f, 0.50f, -10.0f);
             reset_to_checkpoint(!checkpoints.empty(), phys);
             invuln_timer = 1.8f;
@@ -984,6 +1009,7 @@ public:
         shake = 0.34f;
         iron_pulse_1cc = false;
         sfx_queue.push_back({"sfx_hurt", 0.92f, 0.85f});
+        emit_haptic(NpdHaptic::DamageHit);
         emit_burst(px, py, 0.0f, 0.0f, 0.95f, 1.0f, 64, 11.5f, 0.16f, 0.55f, -15.0f);
         if (phys) {
             phys->spawn_debris_burst(px, py, 0.0f, 14, 0.18f, 0.85f, 1.0f, 2.2f, 9.5f, 0.14f);
@@ -1136,14 +1162,21 @@ public:
                 emit_shock_ring(px - 0.15f, py + 0.16f, 0.0f, 2.05f + b_norm * 0.55f,
                                 0.82f, 0.95f, 1.00f, 0.22f, true);
             }
+            // Sustained subtle engine turbine purr every 0.28s so you feel the whole 1.55-2.05s boost in your hands!
+            boost_haptic_accum += dt;
+            if (boost_haptic_accum >= 0.28f && dash_timer > 0.25f) {
+                boost_haptic_accum = 0.0f;
+                emit_haptic(NpdHaptic::BoostPurr);
+            }
         }
 
-        // Critically damped mechanical spring bounce + FOV Warp + Wheelie + Squash + Driver G-Force Lean!
+        // Critically damped mechanical spring bounce + gentle non-jarring FOV Glide + Wheelie + Squash + Driver Lean!
         float tgt_flare = (dash_timer > 0.0f) ? (2.2f + b_norm * 0.6f) :
                           (djump_spin_timer > 0.0f ? 1.65f :
                           (grounded ? 0.0f : (is_high_jumping ? 1.35f : 0.45f)));
         wing_flare_spring.update(tgt_flare, dt, 8.2f, 0.68f);
-        boost_fov_spring.update(boost_intensity(), dt, (dash_timer > 0.0f) ? 14.0f : 5.2f, 0.76f);
+        // Critically damped 2.2 Hz (~0.38s gentle ramp) -> 1.5 Hz (~0.55s ease-out): ZERO sudden FOV pop or overshoot!
+        boost_fov_spring.update(boost_intensity(), dt, (dash_timer > 0.0f) ? 2.2f : 1.5f, 1.0f);
         float tgt_wheelie = (dash_timer > 0.0f && grounded) ? (0.22f * b_norm) : 0.0f;
         kart_wheelie_spring.update(tgt_wheelie, dt, 10.5f, 0.58f);
         float tgt_squash = (dash_timer > 0.0f) ? (1.0f - 0.10f * b_norm) : (grounded ? 1.0f : 1.06f);
@@ -1210,6 +1243,7 @@ public:
                     jump_buffer = 0.0f;
                     squash_spring.velocity += 4.5f;
                     sfx_queue.push_back({"sfx_slash", 0.55f, on_beat ? 1.48f : 1.35f});
+                    emit_haptic(NpdHaptic::JumpPop);
                     if (on_beat) {
                         perfect_beats++;
                         score += 80 * combo;
@@ -1231,6 +1265,7 @@ public:
                     slamming = false;
                     jump_buffer = 0.0f;
                     sfx_queue.push_back({"sfx_double_jump", 0.88f, on_beat ? 1.18f : 1.0f});
+                    emit_haptic(NpdHaptic::JumpPop);
                     if (on_beat) {
                         perfect_beats++;
                         combo = std::min(8, combo + 1);
@@ -1284,10 +1319,15 @@ public:
         if (py <= 0.55f) {
             py = 0.55f;
             if (grav > 0.0f) {
-                if (!prev_grounded && slamming) {
-                    shake = kids_mode ? 0.08f : 0.22f;
-                    emit_shock_ring(px, 0.14f, 0.0f, 2.2f, 0.0f, 0.96f, 1.0f, 0.36f);
-                    emit_burst(px, 0.12f, 0.0f, 0.0f, 0.96f, 1.0f, 24, 8.0f, 0.13f, 0.38f, -8.0f);
+                if (!prev_grounded) {
+                    if (slamming) {
+                        shake = kids_mode ? 0.08f : 0.22f;
+                        emit_haptic(NpdHaptic::SmashCrunch);
+                        emit_shock_ring(px, 0.14f, 0.0f, 2.2f, 0.0f, 0.96f, 1.0f, 0.36f);
+                        emit_burst(px, 0.12f, 0.0f, 0.0f, 0.96f, 1.0f, 24, 8.0f, 0.13f, 0.38f, -8.0f);
+                    } else if (pvy < -7.5f) {
+                        emit_haptic(NpdHaptic::LandThud);
+                    }
                 }
                 pvy = 0.0f; grounded = true; slamming = false; is_high_jumping = false;
                 double_jumped = false; air_jumps_left = 1;
@@ -1299,6 +1339,7 @@ public:
         if (py >= kTrackH) {
             py = kTrackH;
             if (grav < 0.0f) {
+                if (!prev_grounded && pvy > 7.5f) emit_haptic(NpdHaptic::LandThud);
                 pvy = 0.0f; grounded = true; slamming = false; is_high_jumping = false;
                 double_jumped = false; air_jumps_left = 1;
                 jump_hold_timer = 0.0f; jump_holding_active = false;
@@ -1330,6 +1371,7 @@ public:
                 checkpoints.push_back({o.x, 0.55f, ship_mode, grav, true});
                 if (kids_mode && hearts < max_hearts) hearts++;
                 sfx_queue.push_back({"sfx_beat_perfect", 0.85f, 1.18f});
+                emit_haptic(NpdHaptic::StarPickup);
                 emit_burst(o.x, py, 0.0f, 0.1f, 0.96f, 0.6f, 32, 7.6f, 0.14f, 0.5f, -4.0f);
                 banner = kids_mode ? "💖 彩虹旗存盘成功！你真棒！" : "🏁 存盘点已点亮！继续冲！";
                 banner_timer = 1.6f;
@@ -1347,6 +1389,7 @@ public:
                     banner_timer = 1.25f;
                 }
                 sfx_queue.push_back({"sfx_crystal", 0.66f, scale_pitch});
+                emit_haptic(NpdHaptic::CrystalTick);
                 emit_burst(o.x, o.y, 0.0f, 0.18f, 0.96f, 1.0f, 12, 5.2f, 0.11f, 0.32f, -4.0f);
             } else if (o.type == NpdObjType::Shard && !o.flag && std::hypot(px - o.x, py - o.y) < (kids_mode ? 2.05f : 1.25f)) {
                 // Reward 2: Gold Star Shard!
@@ -1355,6 +1398,7 @@ public:
                 combo = std::min(8, combo + 1);
                 score += 250 * combo;
                 sfx_queue.push_back({"sfx_beat_perfect", 0.90f, 1.25f});
+                emit_haptic(NpdHaptic::StarPickup);
                 emit_shock_ring(o.x, o.y, 0.0f, 2.0f, 1.0f, 0.84f, 0.10f, 0.38f);
                 emit_burst(o.x, o.y, 0.0f, 1.0f, 0.82f, 0.08f, 26, 7.0f, 0.14f, 0.45f, -4.0f);
                 banner = "⭐ 收集到金星碎片 " + std::to_string(shards_collected) + " / 3！真棒！";
@@ -1366,6 +1410,7 @@ public:
                 if (kids_mode && hearts < max_hearts) hearts++;
                 score += 200 * combo;
                 sfx_queue.push_back({"sfx_overdrive", 0.78f, 1.35f});
+                emit_haptic(NpdHaptic::StarPickup);
                 emit_shock_ring(o.x, o.y, 0.0f, 2.1f, 0.10f, 0.98f, 0.58f, 0.42f);
                 emit_burst(o.x, o.y, 0.0f, 0.10f, 0.98f, 0.58f, 26, 7.2f, 0.14f, 0.45f, -3.0f);
                 banner = kids_mode ? "🛡️ 获得糖果泡泡护盾 + 爱心满满！" : "🛡️ 糖果泡泡护盾启动！";
@@ -1380,6 +1425,7 @@ public:
                 combo = std::min(8, combo + 2);
                 score += 300 * combo;
                 sfx_queue.push_back({"sfx_beat_perfect", 0.88f, 1.05f});
+                emit_haptic(NpdHaptic::StarPickup);
                 emit_shock_ring(o.x, o.y, 0.0f, 2.3f, 0.92f, 0.25f, 1.0f, 0.42f);
                 emit_burst(o.x, o.y, 0.0f, 0.92f, 0.25f, 1.0f, 30, 7.8f, 0.14f, 0.48f, -3.0f);
                 banner = "🧲 超级吸星磁铁启动！水晶都飞过来啦！";
@@ -1406,6 +1452,7 @@ public:
                 if (px + 0.42f > o.x && px - 0.42f < o.x + o.w) {
                     float top = o.y + o.h + 0.52f;
                     if (pvy <= 0.0f && py >= top - (kids_mode ? 0.95f : 0.72f) && py <= top + 0.45f) {
+                        if (!prev_grounded && pvy < -6.5f) emit_haptic(NpdHaptic::LandThud);
                         py = top; pvy = 0.0f; grounded = true; is_high_jumping = false; slamming = false;
                         double_jumped = false; air_jumps_left = 1;
                         jump_hold_timer = 0.0f; jump_holding_active = false;
@@ -1414,6 +1461,7 @@ public:
                             // Smoothly vault onto the block deck instead of clipping through its front wall!
                             py = top; pvy = 5.2f; grounded = false; air_jumps_left = 1;
                             sfx_queue.push_back({"sfx_boing", 0.65f, 1.25f});
+                            emit_haptic(NpdHaptic::JumpPop);
                         } else {
                             kill_player(phys, &o);
                         }
@@ -1429,6 +1477,7 @@ public:
                 air_jumps_left = 1;
                 slamming = false;
                 sfx_queue.push_back({"sfx_overdrive", 0.72f, 1.35f});
+                emit_haptic(NpdHaptic::JumpPop);
                 emit_shock_ring(o.x, 0.35f, 0.0f, 1.85f, 1.0f, 0.82f, 0.08f, 0.35f);
                 emit_burst(o.x, 0.35f, 0.0f, 1.0f, 0.80f, 0.05f, 28, 8.2f, 0.14f, 0.48f, -12.0f);
                 if (phys && jolt_piston_body != 0xFFFFFFFFu) {
@@ -1446,6 +1495,7 @@ public:
                 jump_hold_timer = 0.10f;
                 jump_holding_active = in.jump_down;
                 sfx_queue.push_back({"sfx_pickup", 0.8f, 1.5f});
+                emit_haptic(NpdHaptic::JumpPop);
                 emit_shock_ring(o.x, o.y, 0.0f, 1.9f, 1.0f, 0.84f, 0.08f, 0.34f);
                 emit_burst(o.x, o.y, 0.0f, 1.0f, 0.82f, 0.05f, 32, 8.2f, 0.14f, 0.46f, -6.0f);
             } else if ((o.type == NpdObjType::Spike || o.type == NpdObjType::HoverSpike) && !o.flag && !o.smashed) {
@@ -1516,24 +1566,28 @@ public:
             } else if (o.type == NpdObjType::PortalShip && std::fabs(px - o.x) < 0.9f && !ship_mode) {
                 ship_mode = true; grav = 1.0f; pvy = 2.0f;
                 sfx_queue.push_back({"sfx_overdrive", 0.85f, 1.15f});
+                emit_haptic(NpdHaptic::StarPickup);
                 emit_burst(o.x, py, 0.0f, 0.0f, 0.96f, 1.0f, 40, 9.0f, 0.15f, 0.52f, -2.0f);
                 banner = "✈️ 展开彩虹滑翔翼！飞上蓝天啦！";
                 banner_timer = 1.8f;
             } else if (o.type == NpdObjType::PortalCube && std::fabs(px - o.x) < 0.9f && ship_mode) {
                 ship_mode = false; grav = 1.0f; air_jumps_left = 1;
                 sfx_queue.push_back({"sfx_pickup", 0.78f, 1.0f});
+                emit_haptic(NpdHaptic::StarPickup);
                 emit_burst(o.x, py, 0.0f, 0.0f, 0.96f, 1.0f, 28, 7.6f, 0.14f, 0.46f, -2.0f);
                 banner = "🏎️ 收起滑翔翼！卡丁车着陆啦！";
                 banner_timer = 1.4f;
             } else if (o.type == NpdObjType::PortalGrav && std::fabs(px - o.x) < 0.9f && grav > 0.0f) {
                 grav = -1.0f; pvy = 5.0f; grounded = false; air_jumps_left = 1;
                 sfx_queue.push_back({"sfx_overdrive", 0.85f, 1.3f});
+                emit_haptic(NpdHaptic::StarPickup);
                 emit_burst(o.x, py, 0.0f, 1.0f, 0.14f, 0.56f, 40, 9.0f, 0.15f, 0.52f, 0.0f);
                 banner = "🌀 奇幻反重力赛道！倒立赛车啦！";
                 banner_timer = 1.8f;
             } else if (o.type == NpdObjType::PortalGravNorm && std::fabs(px - o.x) < 0.9f && grav < 0.0f) {
                 grav = 1.0f; pvy = -5.0f; grounded = false; air_jumps_left = 1;
                 sfx_queue.push_back({"sfx_pickup", 0.8f, 1.1f});
+                emit_haptic(NpdHaptic::StarPickup);
                 emit_burst(o.x, py, 0.0f, 1.0f, 0.80f, 0.06f, 32, 8.2f, 0.14f, 0.46f, 0.0f);
             }
         }
@@ -1546,6 +1600,7 @@ public:
         if (px >= course_len) {
             cleared = true;
             sfx_queue.push_back({"sfx_victory", 0.95f, 1.0f});
+            emit_haptic(NpdHaptic::VictoryFanfare);
             banner = "🏆 恭喜通关！你是最棒的小冠军！";
             banner_timer = 4.0f;
         }
@@ -2362,22 +2417,23 @@ public:
         float blend = std::clamp(cam_chase_blend.value, 0.0f, 1.0f);
         float s = blend * blend * (3.0f - 2.0f * blend);
         float cy = cam_y_spring.value;
-        float b_kick = std::clamp(boost_fov_spring.value, 0.0f, 1.2f);
+        float b_kick = std::clamp(boost_fov_spring.value, 0.0f, 1.0f);
         float sh_x = (shake > 0.005f) ? (std::sin(elapsed * 140.0f) * shake * 0.16f) : 0.0f;
         float sh_y = (shake > 0.005f) ? (std::cos(elapsed * 165.0f) * shake * 0.15f) : 0.0f;
-        float turbo_rumble = (b_trail > 0.05f) ? (std::sin(elapsed * 88.0f) * 0.028f * b_trail) : 0.0f;
+        float turbo_rumble = (b_trail > 0.05f) ? (std::sin(elapsed * 88.0f) * 0.024f * b_trail) : 0.0f;
 
         float theta = s * 1.5707963f; // 0 deg (Side) -> 90 deg (Centered Rear Chase)
-        float orbit_r = 12.6f * (1.0f - s) + 8.2f * s + b_kick * (0.65f * (1.0f - s) + 1.15f * s);
-        float anchor_x = px + (2.3f - b_kick * 0.85f) * (1.0f - s);
+        // Subtle, silky speed pull-back (0.25m side / 0.45m chase) — ZERO jarring zoom-out pop!
+        float orbit_r = 12.6f * (1.0f - s) + 8.2f * s + b_kick * (0.25f * (1.0f - s) + 0.45f * s);
+        float anchor_x = px + (2.3f - b_kick * 0.30f) * (1.0f - s);
 
         out_eye = {
             anchor_x - std::sin(theta) * orbit_r + sh_x * (1.0f - s),
             (3.10f + cy * 0.24f) * (1.0f - s) + (4.55f + cy * 0.42f) * s + sh_y + turbo_rumble,
             std::cos(theta) * orbit_r + sh_x * 0.25f * s
         };
-        Vec3f side_tgt{px + 3.1f + b_kick * 0.95f, 1.68f + cy * 0.24f + sh_y * 0.3f, 0.0f};
-        Vec3f chase_tgt{px + 13.0f + b_kick * 2.0f, 1.55f + cy * 0.25f + sh_y * 0.2f, 0.0f};
+        Vec3f side_tgt{px + 3.1f + b_kick * 0.35f, 1.68f + cy * 0.24f + sh_y * 0.3f, 0.0f};
+        Vec3f chase_tgt{px + 13.0f + b_kick * 0.65f, 1.55f + cy * 0.25f + sh_y * 0.2f, 0.0f};
         out_tgt = {
             side_tgt.x + (chase_tgt.x - side_tgt.x) * s,
             side_tgt.y + (chase_tgt.y - side_tgt.y) * s,

@@ -3,11 +3,17 @@ package com.adrenoforge.launcher;
 import android.app.Activity;
 import android.content.Context;
 import android.content.res.AssetManager;
+import android.media.AudioAttributes;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.CombinedVibration;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -43,6 +49,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
     private HudOverlayView hudView;
     private Handler uiHandler;
     private Vibrator vibrator;
+    private VibratorManager vibratorManager;
+    private long activeHapticUntilMs = 0L;
+    private int activeHapticPriority = 0;
+    private int uiPollTick = 0;
     private int buttonsMask = 0;
     private float stickX = 0f;
     private float stickY = 0f;
@@ -59,20 +69,121 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
     private static final int BTN_R1 = 1 << 5;
     private static final int BTN_SELECT = 1 << 13;
 
+    private void fireVibrationEffect(VibrationEffect effect) {
+        if (effect == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 33 && vibratorManager != null) {
+                VibrationAttributes attrs = new VibrationAttributes.Builder()
+                        .setUsage(VibrationAttributes.USAGE_MEDIA)
+                        .build();
+                vibratorManager.vibrate(CombinedVibration.createParallel(effect), attrs);
+            } else if (vibrator != null && vibrator.hasVibrator()) {
+                AudioAttributes aa = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build();
+                vibrator.vibrate(effect, aa);
+            }
+            // Also drive any external gamepad rumble motors if attached!
+            if (Build.VERSION.SDK_INT >= 31) {
+                for (int id : InputDevice.getDeviceIds()) {
+                    InputDevice dev = InputDevice.getDevice(id);
+                    if (dev != null && (dev.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) {
+                        VibratorManager dvm = dev.getVibratorManager();
+                        if (dvm != null && dvm.getVibratorIds().length > 0) {
+                            dvm.vibrate(CombinedVibration.createParallel(effect));
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void playHapticPattern(int packed) {
+        if (packed <= 0) return;
+        int pat = (packed >>> 16) & 0xFFFF;
+        int fallbackMs = packed & 0xFFFF;
+        int priority = (pat > 0) ? pat : 3;
+        long now = SystemClock.uptimeMillis();
+        // Do not let tiny ticks interrupt a heavy SmashCrunch or BoostIgnite waveform already vibrating!
+        if (now < activeHapticUntilMs && priority < activeHapticPriority) {
+            return;
+        }
+        VibrationEffect effect;
+        long durMs;
+        switch (pat) {
+            case 1: // CrystalTick: crisp light jewel chime tick
+                effect = VibrationEffect.createOneShot(26, 150);
+                durMs = 26;
+                break;
+            case 2: // JumpPop: springy suspension launch pop
+                effect = VibrationEffect.createWaveform(new long[]{0, 40, 14, 26}, new int[]{0, 220, 0, 135}, -1);
+                durMs = 80;
+                break;
+            case 3: // LandThud: solid 4-wheel touchdown thump
+                effect = VibrationEffect.createOneShot(48, 205);
+                durMs = 48;
+                break;
+            case 4: // StarPickup: celebratory double-beat chime
+                effect = VibrationEffect.createWaveform(new long[]{0, 42, 22, 54}, new int[]{0, 200, 0, 245}, -1);
+                durMs = 118;
+                break;
+            case 5: // BoostPurr: rhythmic sustained engine turbine pulse while boosting
+                effect = VibrationEffect.createWaveform(new long[]{0, 58, 22, 46}, new int[]{0, 155, 0, 115}, -1);
+                durMs = 126;
+                break;
+            case 6: // BoostIgnite: deep roaring turbine ignition surge (~500ms!)
+                effect = VibrationEffect.createWaveform(
+                        new long[]{0, 95, 20, 115, 20, 120, 25, 110},
+                        new int[]{0, 255, 150, 230, 130, 190, 95, 125}, -1);
+                durMs = 505;
+                break;
+            case 7: // SmashCrunch: heavy crunchy double-punch when shattering 3D obstacles / ground slam!
+                effect = VibrationEffect.createWaveform(
+                        new long[]{0, 82, 20, 72, 18, 48},
+                        new int[]{0, 255, 0, 248, 0, 165}, -1);
+                durMs = 240;
+                break;
+            case 8: // DamageHit: sharp triple-buzz collision warning
+                effect = VibrationEffect.createWaveform(
+                        new long[]{0, 90, 26, 85, 26, 65},
+                        new int[]{0, 255, 0, 240, 0, 185}, -1);
+                durMs = 292;
+                break;
+            case 9: // VictoryFanfare: celebratory rhythmic ta-da-DAAA!
+                effect = VibrationEffect.createWaveform(
+                        new long[]{0, 75, 45, 75, 45, 195},
+                        new int[]{0, 215, 0, 235, 0, 255}, -1);
+                durMs = 435;
+                break;
+            default: {
+                int ms = Math.max(24, Math.min(fallbackMs, 300));
+                effect = VibrationEffect.createOneShot(ms, 235);
+                durMs = ms;
+                break;
+            }
+        }
+        activeHapticPriority = priority;
+        activeHapticUntilMs = now + durMs;
+        fireVibrationEffect(effect);
+    }
+
     @Override
     public void run() {
         try {
-            int vibMs = nativePollHapticsMs();
-            if (vibMs > 0 && vibrator != null && vibrator.hasVibrator()) {
-                vibrator.vibrate(VibrationEffect.createOneShot(vibMs, VibrationEffect.DEFAULT_AMPLITUDE));
+            int vibPacked = nativePollHapticsMs();
+            if (vibPacked != 0) {
+                playHapticPattern(vibPacked);
             }
-            JSONObject j = new JSONObject(nativeGetStatsJson());
-            if (hudView != null) {
-                hudView.muted = isMuted;
-                hudView.updateFromJson(j);
+            if ((uiPollTick++ & 1) == 0) {
+                JSONObject j = new JSONObject(nativeGetStatsJson());
+                if (hudView != null) {
+                    hudView.muted = isMuted;
+                    hudView.updateFromJson(j);
+                }
             }
         } catch (Throwable ignored) {}
-        uiHandler.postDelayed(this, 20);
+        uiHandler.postDelayed(this, 12);
     }
 
     @Override
@@ -81,7 +192,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setRefreshRate(120.0f);
 
-        vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        if (Build.VERSION.SDK_INT >= 31) {
+            vibratorManager = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+            if (vibratorManager != null) vibrator = vibratorManager.getDefaultVibrator();
+        }
+        if (vibrator == null) {
+            vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        }
         uiHandler = new Handler(Looper.getMainLooper());
 
         FrameLayout root = new FrameLayout(this);
