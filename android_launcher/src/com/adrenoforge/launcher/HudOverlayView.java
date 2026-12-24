@@ -730,80 +730,51 @@ public class HudOverlayView extends View {
         float b = Math.max(0f, Math.min(1f, dashPct));
         if (b <= 0.02f && boostFlash <= 0.01f) return;
 
-        float vpx = W * 0.46f;
-        float vpy = H * 0.54f;
-        float maxR = (float) Math.hypot(W * 0.64f, H * 0.64f);
+        float vpx = W * 0.48f;
+        float vpy = H * 0.52f;
+        float maxR = (float) Math.hypot(W * 0.62f, H * 0.62f);
 
-        // 1. High-Contrast Mario-Kart Nitro Edge Vignette Glow around screen perimeter!
+        // 1. Subtle, cinematic aerodynamic edge vignette (keeps center 100% crystal clear!)
         if (b > 0.02f) {
-            int aEdge = (int) (165 * b);
-            int aMid = (int) (55 * b);
-            float hueWave = (float) (0.5 + 0.5 * Math.sin(tSec * 16.0));
-            int edgeCol = Color.argb(aEdge,
-                (int) (255 * (0.45f + 0.55f * hueWave)),
-                (int) (120 + 115 * (1f - hueWave)),
-                (int) (45 + 210 * (1f - hueWave)));
+            int aEdge = (int) (72 * b);
             pFill.setShader(new RadialGradient(vpx, vpy, maxR,
-                new int[] { Color.TRANSPARENT, Color.argb(aMid, 255, 195, 45), edgeCol },
-                new float[] { 0.48f, 0.78f, 1.0f }, Shader.TileMode.CLAMP));
+                new int[] { Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(aEdge, 56, 205, 255) },
+                new float[] { 0.0f, 0.68f, 1.0f }, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, W, H, pFill);
             pFill.setShader(null);
         }
 
-        // 2. 44 Crisp High-Contrast Nintendo Comic Radial Speed-Lines shooting inward from screen border!
-        if (b > 0.03f) {
-            final int N = 44;
-            final int[] lineCols = new int[] {
-                Color.rgb(255, 255, 255),
-                Color.rgb(255, 212, 32),
-                Color.rgb(18, 196, 255),
-                Color.rgb(255, 76, 138)
-            };
+        // 2. 56 Ultra-Fine Feathered Mario-Kart 8 Radial Motion-Blur Hairlines (ZERO thick flat triangles!)
+        if (b > 0.04f) {
+            final int N = 56;
+            pStroke.setStrokeCap(Paint.Cap.ROUND);
             for (int i = 0; i < N; i++) {
-                float baseAng = (float) (i * (Math.PI * 2.0 / N)) + (float) Math.sin(i * 1.73f) * 0.05f;
-                float phase = (tSec * 13.0f + i * 0.618f) % 1.0f;
-                float innerFrac = 0.34f + (1.0f - b) * 0.22f + phase * 0.25f;
-                float outerFrac = 1.08f;
-                float rIn = maxR * innerFrac;
-                float rOut = maxR * outerFrac;
-                float halfSpread = (0.012f + 0.016f * b) * (0.65f + 0.55f * ((i * 7) % 3) * 0.5f);
+                float jitter = (float) Math.sin(i * 12.9898f) * 0.042f;
+                float ang = (float) (i * (Math.PI * 2.0 / N)) + jitter;
+                float phase = (tSec * 9.5f + i * 0.61803f) % 1.0f;
+                // Strictly stay in the outer 30% perimeter so the 3D kart & track remain pristine!
+                float rStart = maxR * (0.64f + (1.0f - b) * 0.16f + phase * 0.14f);
+                float rEnd = maxR * 1.06f;
+                float cosA = (float) Math.cos(ang);
+                float sinA = (float) Math.sin(ang);
+                float x0 = vpx + cosA * rStart;
+                float y0 = vpy + sinA * rStart;
+                float x1 = vpx + cosA * rEnd;
+                float y1 = vpy + sinA * rEnd;
 
-                float cosA = (float) Math.cos(baseAng);
-                float sinA = (float) Math.sin(baseAng);
-                float cosL = (float) Math.cos(baseAng - halfSpread);
-                float sinL = (float) Math.sin(baseAng - halfSpread);
-                float cosR = (float) Math.cos(baseAng + halfSpread);
-                float sinR = (float) Math.sin(baseAng + halfSpread);
-
-                tmpPath.reset();
-                tmpPath.moveTo(vpx + cosA * rIn, vpy + sinA * rIn);
-                tmpPath.lineTo(vpx + cosL * rOut, vpy + sinL * rOut);
-                tmpPath.lineTo(vpx + cosR * rOut, vpy + sinR * rOut);
-                tmpPath.close();
-
-                int col = lineCols[(i + (int) (tSec * 20f)) & 3];
-                int alpha = (int) (Math.min(1f, b * 1.30f) * (145 + 105 * (1f - phase)));
-                pFill.setColor(Color.argb(Math.max(0, Math.min(255, alpha)),
-                    Color.red(col), Color.green(col), Color.blue(col)));
-                c.drawPath(tmpPath, pFill);
+                int alpha = (int) (b * (105 + 65 * (1f - phase)));
+                int tipCol = ((i & 3) == 0) ? Color.argb(alpha, 150, 238, 255) : Color.argb(alpha, 255, 255, 255);
+                pStroke.setShader(new LinearGradient(x0, y0, x1, y1, Color.TRANSPARENT, tipCol, Shader.TileMode.CLAMP));
+                pStroke.setStrokeWidth((1.4f + ((i * 5) % 3) * 0.9f) * s * (0.6f + 0.4f * b));
+                c.drawLine(x0, y0, x1, y1, pStroke);
             }
-
-            // Bold tilted Nintendo comic impact stamp popping on the right side during Super Boost!
-            float sx = W - 188 * s;
-            float sy = H - 318 * s;
-            float spop = 1.0f + b * 0.16f + (float) Math.sin(tSec * 36.0) * 0.04f;
-            c.save();
-            c.rotate(-7.5f, sx, sy);
-            c.scale(spop, spop, sx, sy);
-            drawOutlinedText(c, "⚡ 超级加速!!", sx, sy, 34 * s,
-                tfCandyTitle, Paint.Align.CENTER, Color.rgb(255, 244, 110), CANDY_INK, 8.0f * s, 3.0f * s);
-            c.restore();
+            pStroke.setShader(null);
         }
 
-        // 3. Crisp Golden-White Ignition Impact Flash on first 0.22s of Super Turbo!
+        // 3. Delicate soft ignition luminance pulse on first 0.16s (never blinding!)
         if (boostFlash > 0.01f) {
-            float fu = Math.min(1f, boostFlash / 0.22f);
-            pFill.setColor(Color.argb((int) (fu * 95), 255, 246, 185));
+            float fu = Math.min(1f, boostFlash / 0.16f);
+            pFill.setColor(Color.argb((int) (fu * 42), 255, 252, 235));
             c.drawRect(0, 0, W, H, pFill);
         }
     }

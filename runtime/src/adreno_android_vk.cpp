@@ -1254,6 +1254,11 @@ struct ZeroCopyConsoleEngine {
         cba_add.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; cba_add.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE; cba_add.alphaBlendOp = VK_BLEND_OP_ADD; cba_add.colorWriteMask = 0xF;
         VkPipelineColorBlendStateCreateInfo cb_add{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO}; cb_add.attachmentCount = 1; cb_add.pAttachments = &cba_add;
 
+        VkPipelineColorBlendAttachmentState cba_alpha{};
+        cba_alpha.blendEnable = VK_TRUE; cba_alpha.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA; cba_alpha.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; cba_alpha.colorBlendOp = VK_BLEND_OP_ADD;
+        cba_alpha.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; cba_alpha.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; cba_alpha.alphaBlendOp = VK_BLEND_OP_ADD; cba_alpha.colorWriteMask = 0xF;
+        VkPipelineColorBlendStateCreateInfo cb_alpha{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO}; cb_alpha.attachmentCount = 1; cb_alpha.pAttachments = &cba_alpha;
+
         VkGraphicsPipelineCreateInfo gp{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
         gp.stageCount = 2; gp.pInputAssemblyState = &ia; gp.pViewportState = &vpci; gp.pMultisampleState = &ms4; gp.renderPass = rp_main;
 
@@ -1268,14 +1273,16 @@ struct ZeroCopyConsoleEngine {
         VkPipelineShaderStageCreateInfo st_vol[2] = {{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,nullptr,0,VK_SHADER_STAGE_VERTEX_BIT,sm_gb_vert,"main",nullptr},{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,nullptr,0,VK_SHADER_STAGE_FRAGMENT_BIT,sm_vol_frag,"main",nullptr}};
         gp.pStages = st_vol; gp.pVertexInputState = &vi_geo; gp.pRasterizationState = &rs_none; gp.pDepthStencilState = &ds_ro; gp.pColorBlendState = &cb_add; gp.layout = pl_ubo;
         VkPipeline pipe_vol{}; VkResult r_vol = vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &gp, nullptr, &pipe_vol);
+        gp.pColorBlendState = &cb_alpha;
+        VkPipeline pipe_vol_alpha{}; VkResult r_vol_a = vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &gp, nullptr, &pipe_vol_alpha);
 
         VkPipelineShaderStageCreateInfo st_pt[2] = {{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,nullptr,0,VK_SHADER_STAGE_VERTEX_BIT,sm_part_vert,"main",nullptr},{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,nullptr,0,VK_SHADER_STAGE_FRAGMENT_BIT,sm_part_frag,"main",nullptr}};
         gp.pStages = st_pt; gp.pVertexInputState = &vi_empty; gp.pRasterizationState = &rs_none; gp.pDepthStencilState = &ds_ro; gp.pColorBlendState = &cb_add; gp.layout = pl_part;
         VkPipeline pipe_part{}; VkResult r_pt = vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &gp, nullptr, &pipe_part);
 
-        LOGI("3D PBR Pipelines: cull=%d comp=%d shadow=%d sky=%d pbr=%d vol=%d part=%d",
-             r_cull, r_comp, r_sh, r_sky, r_pbr, r_vol, r_pt);
-        if (r_cull || r_comp || r_sh || r_sky || r_pbr || r_vol || r_pt) { LOGE("Pipeline creation failed!"); return; }
+        LOGI("3D PBR Pipelines: cull=%d comp=%d shadow=%d sky=%d pbr=%d vol=%d volA=%d part=%d",
+             r_cull, r_comp, r_sh, r_sky, r_pbr, r_vol, r_vol_a, r_pt);
+        if (r_cull || r_comp || r_sh || r_sky || r_pbr || r_vol || r_vol_a || r_pt) { LOGE("Pipeline creation failed!"); return; }
 
         // 8b. Official Dear ImGui v1.91.8 (MIT) Vulkan 1.3 On-Device Engine Inspector (toggle via [Select])
         IMGUI_CHECKVERSION();
@@ -1820,9 +1827,9 @@ struct ZeroCopyConsoleEngine {
                 vkCmdDrawIndexed(cmd, op_ic, 1, 0, 0, 0);
             }
 
-            // 3. Depth-Tested 3D Volumetric Streetlamp Cones, Holographic Riot Shields, 3D Slash Ribbons & KOF Impact Stars
+            // 3. Depth-Tested 3D Volumetric VFX (Alpha-blended procedural fire/ribbons/vapor for NPD, additive for cyberpunk!)
             if (fx_ic > 0) {
-                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_vol);
+                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, is_npd ? pipe_vol_alpha : pipe_vol);
                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pl_ubo, 0, 1, &ds_ubo[fi], 0, nullptr);
                 vkCmdBindVertexBuffers(cmd, 0, 1, &fx_vb[fi].buf, &voff);
                 vkCmdBindIndexBuffer(cmd, fx_ib[fi].buf, 0, VK_INDEX_TYPE_UINT32);

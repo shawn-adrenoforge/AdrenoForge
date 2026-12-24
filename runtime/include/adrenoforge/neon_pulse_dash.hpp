@@ -242,7 +242,10 @@ public:
     SpringDamper1D cam_y_spring;
     SpringDamper1D cam_chase_blend;
     SpringDamper1D boost_fov_spring;     // Smooth Mario-Kart FOV Warp kick (0..1)
-    SpringDamper1D kart_wheelie_spring;  // Joyful nose-up wheelie pop on turbo ignition!
+    SpringDamper1D kart_wheelie_spring;  // Natural nose-up wheelie lift on turbo ignition
+    SpringDamper1D squash_spring;        // Pixar/Nintendo anticipation squat & rebound (1.0 = rest)
+    SpringDamper1D driver_lean_spring;   // Mochi-Bot G-force backward lean on launch -> forward lean at speed
+    float wheel_spin_rad = 0.0f;         // Integrated high-speed tire rotation angle
 
     // Real Jolt SliderConstraint piston for tactile mechanical recoil
     uint32_t jolt_piston_body = 0xFFFFFFFFu;
@@ -395,6 +398,9 @@ public:
         cam_chase_blend.reset(chase_camera ? 1.0f : 0.0f);
         boost_fov_spring.reset(0.0f);
         kart_wheelie_spring.reset(0.0f);
+        squash_spring.reset(1.0f);
+        driver_lean_spring.reset(0.0f);
+        wheel_spin_rad = 0.0f;
         trail.clear();
         shock_rings.clear();
         if (!use_cp) {
@@ -599,24 +605,20 @@ public:
         dash_timer = dash_max_dur;
         dash_cd_max = kids_mode ? 0.72f : 0.95f;
         dash_cd = from_pad ? 0.0f : dash_cd_max;
-        boost_flash = 0.22f;
+        boost_flash = 0.16f;
         boost_ring_accum = 0.0f;
-        hitstop_timer = 0.026f; // Crisp 1.5-frame ignition impact punch before rocket launch!
-        shake = kids_mode ? 0.16f : 0.24f;
-        kart_wheelie_spring.velocity += 7.8f; // Joyful Mario-Kart nose-up wheelie pop!
+        hitstop_timer = 0.024f; // Crisp 1.5-frame ignition punch before launch
+        shake = kids_mode ? 0.12f : 0.20f;
+        kart_wheelie_spring.velocity += 5.4f;  // Natural Mario-Kart front-wheel lift!
+        squash_spring.velocity -= 4.4f;        // Coiled rear-suspension squat -> rebound!
+        driver_lean_spring.velocity -= 6.8f;   // Mochi-Bot jolted back into seat by G-force!
         pvy = std::max(pvy, 0.0f);
         slamming = false;
-        air_jumps_left = 1; // Refresh double jump so boost feels unstoppable!
+        air_jumps_left = 1;
         sfx_queue.push_back({"sfx_dash", 0.98f, from_pad ? 1.18f : (on_beat ? 1.14f : 1.04f)});
 
-        // TRIPLE STAGGERED VERTICAL MACH SONIC-BOOM RINGS (White-Gold + Electric Cyan + Sakura Pink!)
-        emit_shock_ring(px + 0.25f, py + 0.12f, 0.0f, 3.25f, 1.00f, 0.96f, 0.55f, 0.42f, true);
-        emit_shock_ring(px - 0.15f, py + 0.12f, 0.0f, 2.75f, 0.18f, 0.92f, 1.00f, 0.36f, true);
-        emit_shock_ring(px - 0.55f, py + 0.12f, 0.0f, 2.25f, 1.00f, 0.42f, 0.78f, 0.30f, true);
-        // Horizontal ground blast ring if near road!
-        if (py < 1.5f) {
-            emit_shock_ring(px, 0.14f, 0.0f, 2.85f, 1.00f, 0.78f, 0.12f, 0.38f, false);
-        }
+        // Single crisp aerodynamic Prandtl-Glauert Mach condensation ring expanding behind the nose!
+        emit_shock_ring(px - 0.10f, py + 0.18f, 0.0f, 2.35f, 0.65f, 0.94f, 1.00f, 0.24f, true);
 
         if (from_pad) {
             combo = std::min(8, combo + 1);
@@ -640,10 +642,18 @@ public:
             banner_timer = 1.05f;
         }
 
-        // Explosive 48-particle rainbow-gold turbo star burst!
-        emit_burst(px - 0.45f, py + 0.10f, 0.0f, 1.00f, 0.84f, 0.18f, 26, 12.5f, 0.17f, 0.48f, -3.5f);
-        emit_burst(px - 0.55f, py + 0.10f, 0.0f, 0.22f, 0.94f, 1.00f, 14, 11.0f, 0.15f, 0.44f, -2.5f);
-        emit_burst(px - 0.55f, py + 0.10f, 0.0f, 1.00f, 0.38f, 0.72f, 10, 10.2f, 0.14f, 0.40f, -2.5f);
+        // Focused directional rear-exhaust plasma & tire burnout spark jets (shoots strictly backward -X!)
+        for (int i = 0; i < 26; ++i) {
+            float side = (i & 1) ? 0.26f : -0.26f;
+            float spd_b = 10.5f + rand01() * 14.0f;
+            float vy_b = 0.8f + rand01() * 3.8f;
+            float vz_b = side * (1.2f + rand01() * 3.2f) + (rand01() - 0.5f) * 1.4f;
+            bool is_blue = (i % 3 == 0);
+            emit_particle(px - 0.78f, py - 0.04f, side,
+                          -spd_b, vy_b, vz_b,
+                          is_blue ? 0.24f : 1.00f, is_blue ? 0.86f : 0.72f, is_blue ? 1.00f : 0.16f,
+                          0.11f + rand01() * 0.07f, 0.26f + rand01() * 0.16f, -11.5f);
+        }
         if (phys && jolt_piston_body != 0xFFFFFFFFu) {
             phys->impulse_body(jolt_piston_body, {0.0f, 340.0f, 0.0f});
         }
@@ -833,62 +843,67 @@ public:
         float spd_mult = (dash_timer > 0.0f) ? (1.38f + 1.10f * b_norm * b_norm) : 1.0f;
         float cur_spd = speed * spd_mult;
         px += cur_spd * dt;
+        wheel_spin_rad += cur_spd * dt * (dash_timer > 0.0f ? 6.8f : 4.0f);
         if (dash_timer > 0.0f) {
             dash_timer = std::max(0.0f, dash_timer - dt);
             boost_ring_accum += dt;
-            // Pop continuous vertical Rainbow Mach Sonic-Boom Tunnel Rings every 0.085s!
-            if (boost_ring_accum >= 0.085f) {
+            // Restrained delicate Fresnel Mach condensation ring pulse every 0.22s (clean & aerodynamic!)
+            if (boost_ring_accum >= 0.22f && b_norm > 0.25f) {
                 boost_ring_accum = 0.0f;
-                static constexpr float kRingR[4] = {1.00f, 0.18f, 1.00f, 0.45f};
-                static constexpr float kRingG[4] = {0.86f, 0.94f, 0.42f, 1.00f};
-                static constexpr float kRingB[4] = {0.15f, 1.00f, 0.78f, 0.65f};
-                int ri = static_cast<int>(elapsed * 16.0f) & 3;
-                emit_shock_ring(px - 0.35f, py + 0.10f, 0.0f, 2.35f + b_norm * 0.9f,
-                                kRingR[ri], kRingG[ri], kRingB[ri], 0.32f, true);
+                emit_shock_ring(px - 0.15f, py + 0.16f, 0.0f, 2.05f + b_norm * 0.55f,
+                                0.52f, 0.90f, 1.00f, 0.22f, true);
             }
         }
 
-        // Critically damped mechanical spring bounce + FOV Warp + Mario-Kart Wheelie Pop!
+        // Critically damped mechanical spring bounce + FOV Warp + Wheelie + Squash + Driver G-Force Lean!
         float tgt_flare = (dash_timer > 0.0f) ? (2.2f + b_norm * 0.6f) :
                           (djump_spin_timer > 0.0f ? 1.65f :
                           (grounded ? 0.0f : (is_high_jumping ? 1.35f : 0.45f)));
         wing_flare_spring.update(tgt_flare, dt, 8.2f, 0.68f);
         boost_fov_spring.update(boost_intensity(), dt, (dash_timer > 0.0f) ? 14.0f : 5.2f, 0.76f);
-        float tgt_wheelie = (dash_timer > 0.0f && grounded) ? (0.30f * b_norm) : 0.0f;
-        kart_wheelie_spring.update(tgt_wheelie, dt, 10.5f, 0.52f);
+        float tgt_wheelie = (dash_timer > 0.0f && grounded) ? (0.22f * b_norm) : 0.0f;
+        kart_wheelie_spring.update(tgt_wheelie, dt, 10.5f, 0.58f);
+        float tgt_squash = (dash_timer > 0.0f) ? (1.0f - 0.10f * b_norm) : (grounded ? 1.0f : 1.06f);
+        squash_spring.update(tgt_squash, dt, 13.0f, 0.52f);
+        float tgt_lean = (dash_timer > 0.0f) ? (-0.32f * b_norm + 0.14f * (1.0f - b_norm)) : 0.04f;
+        driver_lean_spring.update(tgt_lean, dt, 11.0f, 0.58f);
 
-        // Rainbow Mario-Kart turbo exhaust sparkles + Super-Turbo Twin Jet Sparks & Hyper-Speed Needles!
-        static constexpr float kRainR[5] = {1.0f, 1.0f, 0.22f, 0.22f, 0.86f};
-        static constexpr float kRainG[5] = {0.42f, 0.84f, 0.94f, 0.82f, 0.45f};
-        static constexpr float kRainB[5] = {0.68f, 0.20f, 0.72f, 1.0f, 1.0f};
-        int rci = (static_cast<int>(elapsed * 18.0f) + skin_id) % 5;
-        float pr = (dash_timer > 0.0f || double_jumped) ? kRainR[rci] : (is_high_jumping ? 1.0f : kRainR[skin_id % 5]);
-        float pg = (dash_timer > 0.0f || double_jumped) ? kRainG[rci] : (is_high_jumping ? 0.85f : kRainG[skin_id % 5]);
-        float pb = (dash_timer > 0.0f || double_jumped) ? kRainB[rci] : (is_high_jumping ? 0.22f : kRainB[skin_id % 5]);
-        emit_particle(px - 0.58f, py - 0.06f + (rand01() - 0.5f) * 0.16f, (rand01() - 0.5f) * 0.42f,
-                      -cur_spd * 0.28f, 0.5f + (rand01() - 0.5f) * 1.4f, (rand01() - 0.5f) * 1.2f,
-                      pr, pg, pb, (is_high_jumping || double_jumped || dash_timer > 0.0f) ? 0.15f : 0.10f, 0.28f, -2.5f);
-
+        // Subtle Mario-Kart exhaust sparkles when cruising; focused fiery tire/nozzle sparks when boosting!
         if (dash_timer > 0.0f) {
-            // Twin golden exhaust fiery plasma sparks + rear tire Mario-Kart blue/gold drift sparks!
-            for (float ez : {-0.32f, 0.32f}) {
-                int r2 = (rci + (ez > 0 ? 1 : 3)) % 5;
-                emit_particle(px - 0.85f, py - 0.04f, ez,
-                              -cur_spd * (0.68f + rand01() * 0.45f), (rand01() - 0.35f) * 3.2f, ez * (2.0f + rand01() * 2.5f),
-                              kRainR[r2], kRainG[r2], kRainB[r2], 0.14f + b_norm * 0.08f, 0.26f, -1.5f);
+            // Crisp rear-exhaust plasma embers streaming straight back (-X)
+            for (float ez : {-0.26f, 0.26f}) {
+                bool is_cyan = (rand01() < 0.35f + 0.35f * b_norm);
+                emit_particle(px - 0.92f, py - 0.02f + (rand01() - 0.5f) * 0.10f, ez + (rand01() - 0.5f) * 0.12f,
+                              -cur_spd * (0.55f + rand01() * 0.35f), (rand01() - 0.35f) * 2.2f, ez * (0.8f + rand01() * 1.4f),
+                              is_cyan ? 0.22f : 1.00f, is_cyan ? 0.88f : 0.66f, is_cyan ? 1.00f : 0.12f,
+                              0.09f + b_norm * 0.05f, 0.22f, -3.5f);
             }
-            // Ground tire ignition sparks!
-            if (grounded) {
-                emit_particle(px - 0.50f, 0.12f, (rand01() > 0.5f ? 0.52f : -0.52f),
-                              -cur_spd * 0.72f, 2.2f + rand01() * 3.4f, (rand01() - 0.5f) * 4.2f,
-                              1.0f, 0.88f, 0.20f, 0.12f, 0.24f, -14.0f);
+            // Rear-tire asphalt burnout sparks that physically bounce off the road!
+            if (grounded && rand01() < 0.72f) {
+                float tz = (rand01() > 0.5f ? 0.50f : -0.50f);
+                emit_particle(px - 0.48f, 0.09f, tz,
+                              -cur_spd * (0.58f + rand01() * 0.32f), 2.4f + rand01() * 3.0f, tz * (1.5f + rand01() * 2.0f),
+                              1.00f, 0.76f, 0.14f, 0.085f, 0.24f, -15.0f);
             }
-            // High-velocity 3D Hyper-Speed Wind Needles whipping past the camera!
-            float wz = (rand01() > 0.5f ? 1.0f : -1.0f) * (1.25f + rand01() * 2.4f);
-            float wy = 0.45f + rand01() * 4.2f;
-            emit_particle(px + 10.5f + rand01() * 5.0f, wy, wz,
-                          -cur_spd * 1.55f, 0.0f, 0.0f,
-                          1.0f, 0.96f, 0.72f, 0.13f, 0.22f, 0.0f);
+            // Sparse whisper-thin translucent 3D air-stream wisps gliding smoothly past!
+            if (rand01() < 0.42f) {
+                float wz = (rand01() > 0.5f ? 1.0f : -1.0f) * (1.45f + rand01() * 2.6f);
+                float wy = 0.55f + rand01() * 3.8f;
+                emit_particle(px + 12.0f + rand01() * 5.0f, wy, wz,
+                              -cur_spd * 1.45f, 0.0f, 0.0f,
+                              0.88f, 0.97f, 1.00f, 0.055f, 0.24f, 0.0f);
+            }
+        } else if (rand01() < 0.55f) {
+            static constexpr float kRainR[5] = {1.0f, 1.0f, 0.22f, 0.22f, 0.86f};
+            static constexpr float kRainG[5] = {0.42f, 0.84f, 0.94f, 0.82f, 0.45f};
+            static constexpr float kRainB[5] = {0.68f, 0.20f, 0.72f, 1.0f, 1.0f};
+            int rci = (static_cast<int>(elapsed * 14.0f) + skin_id) % 5;
+            float pr = double_jumped ? kRainR[rci] : (is_high_jumping ? 1.0f : kRainR[skin_id % 5]);
+            float pg = double_jumped ? kRainG[rci] : (is_high_jumping ? 0.85f : kRainG[skin_id % 5]);
+            float pb = double_jumped ? kRainB[rci] : (is_high_jumping ? 0.22f : kRainB[skin_id % 5]);
+            emit_particle(px - 0.68f, py - 0.06f, (rand01() - 0.5f) * 0.36f,
+                          -cur_spd * 0.26f, 0.4f + (rand01() - 0.5f) * 1.1f, (rand01() - 0.5f) * 0.9f,
+                          pr, pg, pb, (is_high_jumping || double_jumped) ? 0.10f : 0.075f, 0.22f, -3.5f);
         }
 
         // Brief zero-gravity air-dash lock only during peak 0.13s ignition if airborne; otherwise full jump control!
@@ -910,6 +925,7 @@ public:
                     double_jumped = false;
                     slamming = false;
                     jump_buffer = 0.0f;
+                    squash_spring.velocity += 4.5f;
                     sfx_queue.push_back({"sfx_slash", 0.55f, on_beat ? 1.48f : 1.35f});
                     if (on_beat) {
                         perfect_beats++;
@@ -918,7 +934,7 @@ public:
                         sfx_queue.push_back({"sfx_beat_perfect", 0.52f, 1.0f});
                         emit_shock_ring(px, py - 0.32f * grav, 0.0f, 1.35f, 1.0f, 0.84f, 0.10f, 0.30f);
                     }
-                    emit_burst(px, py - 0.35f * grav, 0.0f, pr, pg, pb, 14, 5.2f, 0.11f, 0.32f, -14.0f);
+                    emit_burst(px, py - 0.35f * grav, 0.0f, 1.0f, 0.88f, 0.45f, 12, 5.2f, 0.10f, 0.28f, -14.0f);
                 } else if (jump_buffer > 0.0f && !grounded && coyote_timer <= 0.0f && air_jumps_left > 0) {
                     // SCHEME A: MARIO-KART AERIAL TRICK DOUBLE JUMP (Velocity Reset + 360 Flip + Rainbow Ring!)
                     bool on_beat = is_on_beat();
@@ -1413,7 +1429,7 @@ public:
                 mesh3d::push_ellipsoid(op_v, op_i, {o.x + 0.28f, head_bot + 0.54f, 1.02f}, {0.16f, 0.18f, 0.06f}, {0,0,0}, 10, 6, mango_col, gold_em);
                 mesh3d::push_ellipsoid(op_v, op_i, {o.x - o.w * 0.5f, head_bot + 0.54f, -0.28f}, {0.06f, 0.18f, 0.16f}, {0,0,0}, 10, 6, mango_col, gold_em);
                 mesh3d::push_ellipsoid(op_v, op_i, {o.x - o.w * 0.5f, head_bot + 0.54f,  0.28f}, {0.06f, 0.18f, 0.16f}, {0,0,0}, 10, 6, mango_col, gold_em);
-                mesh3d::push_obox(fx_v, fx_i, {o.x, 0.04f, 0.0f}, {o.w * 0.50f, 0.02f, 1.0f}, {0,0,0}, {1.0f, 0.34f, 0.48f, 0.36f + beat_pulse * 0.20f}, coral_em);
+                mesh3d::push_obox(fx_v, fx_i, {o.x, 0.04f, 0.0f}, {o.w * 0.50f, 0.02f, 1.0f}, {0,0,0}, {1.0f, 0.34f, 0.48f, 0.32f + beat_pulse * 0.16f}, {4.0f, 0.0f, 0.0f, 0.0f});
             } else if (o.type == NpdObjType::Pendulum && !o.flag) {
                 float dx = o.x - o.base_x;
                 float dy = o.base_y - o.y;
@@ -1478,7 +1494,7 @@ public:
                     mesh3d::push_torus(op_v, op_i, {o.x, o.y + o.h * 0.70f, pz}, 0.25f, 0.06f, {0,0,0}, 14, 6, peach_col, bem);
                 }
                 if (!o.flag) {
-                    mesh3d::push_obox(fx_v, fx_i, {o.x, o.y + o.h * 0.5f, 0.0f}, {0.07f, o.h * 0.48f, 1.08f}, {0,0,0}, {1.0f, 0.62f, 0.18f, 0.52f}, bem);
+                    mesh3d::push_obox(fx_v, fx_i, {o.x, o.y + o.h * 0.5f, 0.0f}, {0.07f, o.h * 0.48f, 1.08f}, {0,0,0}, {1.0f, 0.62f, 0.18f, 0.48f}, {4.0f, 0.0f, 0.0f, 0.0f});
                 }
             } else if (o.type == NpdObjType::Crystal && !o.flag) {
                 float bob = std::sin(elapsed * 5.2f + o.phase) * 0.11f;
@@ -1522,7 +1538,7 @@ public:
                 mesh3d::push_beveled_box(op_v, op_i, {o.x, 0.14f, 0.0f}, {0.40f, 0.14f, 0.95f}, 0.05f, {0,0,0}, cream_col, toon_mat);
                 mesh3d::push_torus(op_v, op_i, {o.x, 0.28f, 0.0f}, 0.30f, 0.06f, {0,0,0}, 16, 6, coral_col, on ? coral_em : toon_mat);
                 if (on) {
-                    mesh3d::push_obox(fx_v, fx_i, {o.x, 1.48f, 0.0f}, {0.10f, 1.32f, 0.88f}, {0,0,0}, {1.0f, 0.25f, 0.42f, 0.65f}, coral_em);
+                    mesh3d::push_obox(fx_v, fx_i, {o.x, 1.48f, 0.0f}, {0.10f, 1.32f, 0.88f}, {0,0,0}, {1.0f, 0.25f, 0.42f, 0.58f}, {4.0f, 0.0f, 0.0f, 0.0f});
                 }
             } else if (o.type == NpdObjType::PortalShip || o.type == NpdObjType::PortalCube ||
                        o.type == NpdObjType::PortalGrav || o.type == NpdObjType::PortalGravNorm ||
@@ -1540,7 +1556,7 @@ public:
                     mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y + std::cos(a) * 2.24f, std::sin(a) * 2.24f},
                                            {0.24f, 0.24f, 0.24f}, {0,0,0}, 10, 6, (o.type == NpdObjType::RelayGate) ? rb_c[s & 3] : ((s & 1) ? mango_col : pcol), toon_mat);
                 }
-                mesh3d::push_cylinder(fx_v, fx_i, {o.x, o.y, 0.0f}, 1.84f, 1.84f, 0.04f, {0.0f, 0.0f, 1.5708f}, 20, {0.35f, 0.92f, 1.0f, 0.26f}, pem);
+                mesh3d::push_cylinder(fx_v, fx_i, {o.x, o.y, 0.0f}, 1.84f, 1.84f, 0.04f, {0.0f, 0.0f, 1.5708f}, 20, {0.35f, 0.92f, 1.0f, 0.22f}, {4.0f, 0.0f, 0.0f, 0.0f});
             } else if (o.type == NpdObjType::BoostPad) {
                 // MARIO-KART 3D RAINBOW CHEVRON ROAD BOOST PANEL (>>> scrolling neon candy arrows!)
                 mesh3d::push_beveled_box(op_v, op_i, {o.x, 0.04f, 0.0f}, {1.85f, 0.045f, 1.38f}, 0.025f, {0,0,0}, indigo_col, toon_mat);
@@ -1557,9 +1573,6 @@ public:
                     mesh3d::push_beveled_box(op_v, op_i, {cx, 0.095f,  0.46f}, {0.48f, 0.045f, 0.16f}, 0.02f, {0, -0.58f, 0}, chev_col[ci], cem);
                     mesh3d::push_beveled_box(op_v, op_i, {cx, 0.095f, -0.46f}, {0.48f, 0.045f, 0.16f}, 0.02f, {0,  0.58f, 0}, chev_col[ci], cem);
                 }
-                // Hovering glowing speed-aura strip right above the boost panel!
-                mesh3d::push_obox(fx_v, fx_i, {o.x, 0.22f + std::sin(elapsed * 10.0f) * 0.04f, 0.0f},
-                                  {1.70f, 0.05f, 1.25f}, {0,0,0}, {1.0f, 0.88f, 0.25f, 0.32f}, gold_em);
             }
         }
 
@@ -1578,98 +1591,102 @@ public:
             else if (skin_id == 3) { kart_col = sakura_col; trim_col = cream_col; wheel_rim = mint_col; }
             else if (skin_id == 4) { kart_col = sky_col;    trim_col = mango_col; wheel_rim = berry_col; }
 
-            // Kart pitch tilts playfully on jumps, pops a joyful Mario-Kart wheelie on Nitro Boost, and flips 360 on double-jump!
+            // Kart dynamic Pixar/Mario-Kart animation: Squash-and-Stretch + Wheelie + Driver G-Force Lean!
             float b_int = boost_intensity();
-            float wheelie_rad = std::clamp(kart_wheelie_spring.value, -0.05f, 0.36f);
-            float kart_pitch = grounded ? (std::sin(elapsed * 16.0f) * 0.025f + wheelie_rad) :
-                               (djump_spin_timer > 0.0f ? -prot : std::clamp(pvy * 0.025f + wheelie_rad * 0.5f, -0.35f, 0.45f));
-            float engine_bob = grounded ? (beat_pulse * 0.045f + (b_int > 0.01f ? std::sin(elapsed * 65.0f) * 0.032f * b_int : 0.0f)) : 0.0f;
-            float ky = py - 0.10f + engine_bob + wheelie_rad * 0.22f;
+            float wheelie_rad = std::clamp(kart_wheelie_spring.value, -0.05f, 0.28f);
+            float sy_sq = std::clamp(squash_spring.value, 0.82f, 1.16f);
+            float sx_sq = 1.0f / std::sqrt(sy_sq); // Volume-preserving horizontal stretch on launch!
+            float d_lean = std::clamp(driver_lean_spring.value, -0.42f, 0.24f);
+            float kart_pitch = grounded ? (std::sin(elapsed * 16.0f) * 0.022f + wheelie_rad) :
+                               (djump_spin_timer > 0.0f ? -prot : std::clamp(pvy * 0.025f + wheelie_rad * 0.45f, -0.35f, 0.42f));
+            float engine_bob = grounded ? (beat_pulse * 0.038f + (b_int > 0.01f ? std::sin(elapsed * 78.0f) * 0.018f * b_int : 0.0f)) : 0.0f;
+            float ky = py - 0.10f + engine_bob + wheelie_rad * 0.16f - (1.0f - sy_sq) * 0.12f;
 
             // --- CHASSIS: Glossy Rounded Mario-Kart Body + Nose Cone + Cream Racing Stripe + Rear Spoiler ---
-            Vec4f boost_body_em = (b_int > 0.05f) ? Vec4f{1.0f * b_int * 0.65f, 0.85f * b_int * 0.55f, 0.35f * b_int * 0.45f, 2.0f} : toon_mat;
-            mesh3d::push_beveled_box(op_v, op_i, {px, ky, 0.0f}, {0.66f, 0.21f, 0.46f}, 0.10f, {0, 0, kart_pitch}, kart_col, boost_body_em);
-            mesh3d::push_ellipsoid(op_v, op_i, {px + 0.56f, ky - 0.02f, 0.0f}, {0.32f, 0.18f, 0.36f}, {0, 0, kart_pitch}, 14, 8, kart_col, boost_body_em);
+            mesh3d::push_beveled_box(op_v, op_i, {px, ky, 0.0f}, {0.66f * sx_sq, 0.21f * sy_sq, 0.46f}, 0.10f, {0, 0, kart_pitch}, kart_col, toon_mat);
+            mesh3d::push_ellipsoid(op_v, op_i, {px + 0.56f * sx_sq, ky - 0.02f, 0.0f}, {0.32f * sx_sq, 0.18f * sy_sq, 0.36f}, {0, 0, kart_pitch}, 14, 8, kart_col, toon_mat);
             // Cream-white racing stripe & front bumper guard
-            mesh3d::push_beveled_box(op_v, op_i, {px + 0.28f, ky + 0.19f, 0.0f}, {0.42f, 0.04f, 0.14f}, 0.015f, {0, 0, kart_pitch}, snow_col, toon_mat);
-            mesh3d::push_torus(op_v, op_i, {px + 0.72f, ky - 0.08f, 0.0f}, 0.24f, 0.055f, {0, 0, kart_pitch}, 16, 6, trim_col, (b_int > 0.1f) ? gold_em : toon_mat);
+            mesh3d::push_beveled_box(op_v, op_i, {px + 0.28f * sx_sq, ky + 0.19f * sy_sq, 0.0f}, {0.42f * sx_sq, 0.04f, 0.14f}, 0.015f, {0, 0, kart_pitch}, snow_col, toon_mat);
+            mesh3d::push_torus(op_v, op_i, {px + 0.72f * sx_sq, ky - 0.08f, 0.0f}, 0.24f, 0.055f, {0, 0, kart_pitch}, 16, 6, trim_col, toon_mat);
             // Sporty Mario-Kart Rear Spoiler Wing + Twin Angled Golden Turbo Exhaust Pipes!
-            mesh3d::push_beveled_box(op_v, op_i, {px - 0.64f, ky + 0.36f, 0.0f}, {0.14f, 0.05f, 0.54f}, 0.025f, {0, 0, kart_pitch - 0.15f}, trim_col, toon_mat);
+            mesh3d::push_beveled_box(op_v, op_i, {px - 0.64f * sx_sq, ky + 0.36f * sy_sq, 0.0f}, {0.14f, 0.05f, 0.54f}, 0.025f, {0, 0, kart_pitch - 0.15f}, trim_col, toon_mat);
             for (float sz : {-0.28f, 0.28f}) {
-                mesh3d::push_cylinder(op_v, op_i, {px - 0.58f, ky + 0.18f, sz}, 0.055f, 0.055f, 0.18f, {0, 0, kart_pitch}, 8, cream_col, toon_mat);
+                mesh3d::push_cylinder(op_v, op_i, {px - 0.58f * sx_sq, ky + 0.18f * sy_sq, sz}, 0.055f, 0.055f, 0.18f, {0, 0, kart_pitch}, 8, cream_col, toon_mat);
                 // Twin Golden Turbo Exhausts firing behind!
-                mesh3d::push_cylinder(op_v, op_i, {px - 0.66f, ky + 0.04f, sz * 0.85f}, 0.085f, 0.115f, 0.22f,
-                                      {0, 0, kart_pitch + 1.25f}, 10, mango_col, (dash_timer > 0.0f || double_jumped) ? gold_em : toon_mat);
+                mesh3d::push_cylinder(op_v, op_i, {px - 0.66f * sx_sq, ky + 0.04f, sz * 0.85f}, 0.085f, 0.115f, 0.22f,
+                                      {0, 0, kart_pitch + 1.25f}, 10, mango_col, (b_int > 0.08f || double_jumped) ? gold_em : toon_mat);
             }
 
-            // --- 4 SPINNING CHUNKY MARIO-KART TIRES (Indigo Rubber + Glossy Alloy Rims!) ---
+            // --- 4 HIGH-SPEED SPINNING MARIO-KART TIRES (Independent Front Wheelie Lift + Rim Spokes!) ---
             const float wheel_x[2] = {-0.44f, 0.44f};
             const float wheel_z[2] = {-0.50f, 0.50f};
             for (int wx = 0; wx < 2; ++wx) {
                 for (int wz = 0; wz < 2; ++wz) {
-                    float wr = (wx == 0) ? 0.22f : 0.19f; // Slightly bigger rear slicks like Mario Kart!
-                    float wpos_x = px + wheel_x[wx];
-                    float wpos_y = ky - 0.18f + (wx == 1 ? wheelie_rad * 0.35f : 0.0f);
+                    float wr = (wx == 0) ? 0.22f : 0.19f;
+                    float wpos_x = px + wheel_x[wx] * sx_sq;
+                    float wpos_y = ky - 0.18f + (wx == 1 ? wheelie_rad * 0.42f : 0.0f);
                     float wpos_z = wheel_z[wz];
-                    mesh3d::push_torus(op_v, op_i, {wpos_x, wpos_y, wpos_z}, wr, 0.095f, {1.5708f, 0.0f, -px * 3.2f}, 16, 8, ink_col, toon_mat);
-                    mesh3d::push_ellipsoid(op_v, op_i, {wpos_x, wpos_y, wpos_z}, {wr * 0.58f, wr * 0.58f, 0.08f}, {0, 0, 0}, 10, 6, wheel_rim, (b_int > 0.1f) ? gold_em : toon_mat);
+                    mesh3d::push_torus(op_v, op_i, {wpos_x, wpos_y, wpos_z}, wr, 0.095f, {1.5708f, 0.0f, -wheel_spin_rad}, 16, 8, ink_col, toon_mat);
+                    mesh3d::push_ellipsoid(op_v, op_i, {wpos_x, wpos_y, wpos_z}, {wr * 0.58f, wr * 0.58f, 0.08f}, {0, 0, -wheel_spin_rad}, 10, 6, wheel_rim, toon_mat);
                 }
             }
 
-            // --- ADORABLE MOCHI-BOT DRIVER IN COCKPIT + STEERING WHEEL ---
-            float hy = ky + 0.38f + beat_pulse * 0.03f;
-            mesh3d::push_ellipsoid(op_v, op_i, {px - 0.04f, hy, 0.0f}, {0.32f, 0.30f, 0.32f}, {0, 0, kart_pitch * 0.5f}, 18, 12, cream_col, toon_mat);
+            // --- ADORABLE MOCHI-BOT DRIVER WITH EXPRESSIVE G-FORCE LEAN + STEERING WHEEL ---
+            float hx = px - 0.04f + d_lean * 0.24f;
+            float hy = ky + 0.38f * sy_sq + beat_pulse * 0.025f;
+            float head_tilt = kart_pitch * 0.5f + d_lean;
+            mesh3d::push_ellipsoid(op_v, op_i, {hx, hy, 0.0f}, {0.32f, 0.30f * (0.95f + 0.05f * sy_sq), 0.32f}, {0, 0, head_tilt}, 18, 12, cream_col, toon_mat);
             // Cute cartoon steering wheel right in front of Mochi-Bot
-            mesh3d::push_torus(op_v, op_i, {px + 0.32f, ky + 0.30f, 0.0f}, 0.14f, 0.032f, {0, 0, 1.15f}, 14, 6, indigo_col, toon_mat);
-            // Expressive glossy dark-indigo eyes + white sparkles + rosy coral cheeks (visible in Side & Chase!)
-            mesh3d::push_ellipsoid(op_v, op_i, {px + 0.21f, hy + 0.04f,  0.13f}, {0.085f, 0.115f, 0.08f}, {0,0,0}, 10, 6, ink_col, toon_mat);
-            mesh3d::push_ellipsoid(op_v, op_i, {px + 0.21f, hy + 0.04f, -0.13f}, {0.085f, 0.115f, 0.08f}, {0,0,0}, 10, 6, ink_col, toon_mat);
-            mesh3d::push_ellipsoid(op_v, op_i, {px + 0.08f, hy + 0.05f,  0.29f}, {0.085f, 0.110f, 0.065f}, {0,0,0}, 10, 6, ink_col, toon_mat);
-            mesh3d::push_ellipsoid(op_v, op_i, {px + 0.12f, hy + 0.09f,  0.34f}, {0.035f, 0.040f, 0.025f}, {0,0,0}, 8, 5, snow_col, gold_em);
-            mesh3d::push_ellipsoid(op_v, op_i, {px + 0.00f, hy - 0.07f,  0.29f}, {0.068f, 0.042f, 0.038f}, {0,0,0}, 8, 5, coral_col, toon_mat);
+            mesh3d::push_torus(op_v, op_i, {px + 0.32f * sx_sq, ky + 0.30f * sy_sq, 0.0f}, 0.14f, 0.032f, {0, 0, 1.15f + kart_pitch * 0.4f}, 14, 6, indigo_col, toon_mat);
+            // Expressive glossy dark-indigo eyes + white sparkles + rosy coral cheeks (follow head lean!)
+            mesh3d::push_ellipsoid(op_v, op_i, {hx + 0.25f, hy + 0.04f,  0.13f}, {0.085f, 0.115f, 0.08f}, {0,0,0}, 10, 6, ink_col, toon_mat);
+            mesh3d::push_ellipsoid(op_v, op_i, {hx + 0.25f, hy + 0.04f, -0.13f}, {0.085f, 0.115f, 0.08f}, {0,0,0}, 10, 6, ink_col, toon_mat);
+            mesh3d::push_ellipsoid(op_v, op_i, {hx + 0.12f, hy + 0.05f,  0.29f}, {0.085f, 0.110f, 0.065f}, {0,0,0}, 10, 6, ink_col, toon_mat);
+            mesh3d::push_ellipsoid(op_v, op_i, {hx + 0.16f, hy + 0.09f,  0.34f}, {0.035f, 0.040f, 0.025f}, {0,0,0}, 8, 5, snow_col, gold_em);
+            mesh3d::push_ellipsoid(op_v, op_i, {hx + 0.04f, hy - 0.07f,  0.29f}, {0.068f, 0.042f, 0.038f}, {0,0,0}, 8, 5, coral_col, toon_mat);
 
-            // --- FEATURE 3: 5 SUPER-CUTE 3D DRESS-UP HEADGEAR SKINS! ---
+            // --- FEATURE 3: 5 SUPER-CUTE 3D DRESS-UP HEADGEAR SKINS (React organically to G-force & slipstream!) ---
             if (skin_id == 0) {
-                // Skin 0: 🎀 草莓猫耳蝴蝶结 (Twin Pointy Cat Ears + Glossy Coral Bow Tie!)
-                mesh3d::push_cylinder(op_v, op_i, {px - 0.04f, hy + 0.34f,  0.18f}, 0.12f, 0.015f, 0.16f, { 0.24f, 0, 0}, 10, strawb_col, toon_mat);
-                mesh3d::push_cylinder(op_v, op_i, {px - 0.04f, hy + 0.34f, -0.18f}, 0.12f, 0.015f, 0.16f, {-0.24f, 0, 0}, 10, strawb_col, toon_mat);
-                // 3D Cute Coral Bow Tie right between the cat ears!
-                mesh3d::push_ellipsoid(op_v, op_i, {px + 0.06f, hy + 0.29f,  0.11f}, {0.08f, 0.09f, 0.12f}, {0, 0, 0.25f}, 10, 6, coral_col, toon_mat);
-                mesh3d::push_ellipsoid(op_v, op_i, {px + 0.06f, hy + 0.29f, -0.11f}, {0.08f, 0.09f, 0.12f}, {0, 0, 0.25f}, 10, 6, coral_col, toon_mat);
-                mesh3d::push_ellipsoid(op_v, op_i, {px + 0.08f, hy + 0.29f,  0.00f}, {0.06f, 0.06f, 0.06f}, {0, 0, 0}, 8, 5, mango_col, gold_em);
+                // Skin 0: 🎀 草莓猫耳蝴蝶结
+                mesh3d::push_cylinder(op_v, op_i, {hx, hy + 0.34f,  0.18f}, 0.12f, 0.015f, 0.16f, { 0.24f, 0, head_tilt * 0.8f}, 10, strawb_col, toon_mat);
+                mesh3d::push_cylinder(op_v, op_i, {hx, hy + 0.34f, -0.18f}, 0.12f, 0.015f, 0.16f, {-0.24f, 0, head_tilt * 0.8f}, 10, strawb_col, toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {hx + 0.10f, hy + 0.29f,  0.11f}, {0.08f, 0.09f, 0.12f}, {0, 0, 0.25f + head_tilt}, 10, 6, coral_col, toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {hx + 0.10f, hy + 0.29f, -0.11f}, {0.08f, 0.09f, 0.12f}, {0, 0, 0.25f + head_tilt}, 10, 6, coral_col, toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {hx + 0.12f, hy + 0.29f,  0.00f}, {0.06f, 0.06f, 0.06f}, {0, 0, 0}, 8, 5, mango_col, gold_em);
             } else if (skin_id == 1) {
-                // Skin 1: 👑 奶油公主皇冠 (5-Point Golden Princess Crown + Sparkling Ruby!)
-                mesh3d::push_torus(op_v, op_i, {px - 0.04f, hy + 0.30f, 0.0f}, 0.20f, 0.048f, {0, 0, 0}, 18, 6, mango_col, gold_em);
+                // Skin 1: 👑 奶油公主皇冠
+                mesh3d::push_torus(op_v, op_i, {hx, hy + 0.30f, 0.0f}, 0.20f, 0.048f, {0, 0, head_tilt * 0.6f}, 18, 6, mango_col, gold_em);
                 for (int c = 0; c < 5; ++c) {
                     float ca = static_cast<float>(c) * (6.28318f / 5.0f) + elapsed * 0.6f;
-                    mesh3d::push_cylinder(op_v, op_i, {px - 0.04f + std::cos(ca) * 0.19f, hy + 0.42f, std::sin(ca) * 0.19f},
+                    mesh3d::push_cylinder(op_v, op_i, {hx + std::cos(ca) * 0.19f, hy + 0.42f, std::sin(ca) * 0.19f},
                                           0.058f, 0.010f, 0.11f, {0,0,0}, 8, mango_col, gold_em);
-                    mesh3d::push_ellipsoid(op_v, op_i, {px - 0.04f + std::cos(ca) * 0.19f, hy + 0.53f, std::sin(ca) * 0.19f},
+                    mesh3d::push_ellipsoid(op_v, op_i, {hx + std::cos(ca) * 0.19f, hy + 0.53f, std::sin(ca) * 0.19f},
                                            {0.038f, 0.038f, 0.038f}, {0,0,0}, 8, 5, coral_col, coral_em);
                 }
             } else if (skin_id == 2) {
-                // Skin 2: 🦄 彩虹独角兽 (Golden Spiral Unicorn Horn + Rainbow Mane Puffs!)
-                mesh3d::push_cylinder(op_v, op_i, {px + 0.12f, hy + 0.42f, 0.0f}, 0.085f, 0.012f, 0.24f, {0, 0, -0.42f}, 12, mango_col, gold_em);
-                mesh3d::push_torus(op_v, op_i, {px + 0.10f, hy + 0.38f, 0.0f}, 0.075f, 0.022f, {0, 0, -0.42f}, 12, 5, snow_col, toon_mat);
+                // Skin 2: 🦄 彩虹独角兽 (Mane flutters horizontally back in boost wind!)
+                mesh3d::push_cylinder(op_v, op_i, {hx + 0.16f, hy + 0.42f, 0.0f}, 0.085f, 0.012f, 0.24f, {0, 0, -0.42f + head_tilt * 0.5f}, 12, mango_col, gold_em);
+                mesh3d::push_torus(op_v, op_i, {hx + 0.14f, hy + 0.38f, 0.0f}, 0.075f, 0.022f, {0, 0, -0.42f + head_tilt * 0.5f}, 12, 5, snow_col, toon_mat);
                 const Vec4f mane_c[4] = {coral_col, mango_col, mint_col, sky_col};
                 for (int m_i = 0; m_i < 4; ++m_i) {
-                    float mx = px - 0.12f - m_i * 0.11f;
-                    float my = hy + 0.30f - m_i * 0.08f + std::sin(elapsed * 8.0f + m_i) * 0.03f;
+                    float mx = hx - 0.08f - m_i * (0.11f + b_int * 0.05f);
+                    float my = hy + 0.30f - m_i * (0.08f - b_int * 0.03f) + std::sin(elapsed * (8.0f + b_int * 24.0f) + m_i) * (0.03f + b_int * 0.025f);
                     mesh3d::push_ellipsoid(op_v, op_i, {mx, my, 0.0f}, {0.10f, 0.10f, 0.11f}, {0,0,0}, 10, 6, mane_c[m_i], toon_mat);
                 }
             } else if (skin_id == 3) {
-                // Skin 3: 🐰 樱花长兔耳朵 (Tall Bouncy Floppy Sakura Bunny Ears that wiggle with jump!)
-                float ear_sway = -0.25f - std::clamp(pvy * 0.045f, -0.45f, 0.45f) - b_int * 0.48f + std::sin(elapsed * 10.0f) * 0.09f;
-                mesh3d::push_ellipsoid(op_v, op_i, {px - 0.10f, hy + 0.46f,  0.14f}, {0.09f, 0.28f, 0.075f}, { 0.16f, 0, ear_sway}, 12, 8, snow_col, toon_mat);
-                mesh3d::push_ellipsoid(op_v, op_i, {px - 0.10f, hy + 0.46f, -0.14f}, {0.09f, 0.28f, 0.075f}, {-0.16f, 0, ear_sway}, 12, 8, snow_col, toon_mat);
-                mesh3d::push_ellipsoid(op_v, op_i, {px - 0.07f, hy + 0.45f,  0.16f}, {0.05f, 0.20f, 0.045f}, { 0.16f, 0, ear_sway}, 10, 6, sakura_col, toon_mat);
-                mesh3d::push_ellipsoid(op_v, op_i, {px - 0.07f, hy + 0.45f, -0.16f}, {0.05f, 0.20f, 0.045f}, {-0.16f, 0, ear_sway}, 10, 6, sakura_col, toon_mat);
+                // Skin 3: 🐰 樱花长兔耳朵 (Whip backward dynamically in the slipstream!)
+                float ear_sway = -0.25f - std::clamp(pvy * 0.045f, -0.45f, 0.45f) - b_int * 0.75f + std::sin(elapsed * (10.0f + b_int * 26.0f)) * (0.09f + b_int * 0.06f);
+                mesh3d::push_ellipsoid(op_v, op_i, {hx - 0.06f, hy + 0.46f,  0.14f}, {0.09f, 0.28f, 0.075f}, { 0.16f, 0, ear_sway}, 12, 8, snow_col, toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {hx - 0.06f, hy + 0.46f, -0.14f}, {0.09f, 0.28f, 0.075f}, {-0.16f, 0, ear_sway}, 12, 8, snow_col, toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {hx - 0.03f, hy + 0.45f,  0.16f}, {0.05f, 0.20f, 0.045f}, { 0.16f, 0, ear_sway}, 10, 6, sakura_col, toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {hx - 0.03f, hy + 0.45f, -0.16f}, {0.05f, 0.20f, 0.045f}, {-0.16f, 0, ear_sway}, 10, 6, sakura_col, toon_mat);
             } else {
-                // Skin 4: ⭐ 星星魔法小尖帽 (Playful Tilted Wizard Hat + Glowing Star Finial!)
-                mesh3d::push_torus(op_v, op_i, {px - 0.05f, hy + 0.26f, 0.0f}, 0.34f, 0.06f, {0, 0, 0.16f}, 20, 6, berry_col, toon_mat);
-                mesh3d::push_cylinder(op_v, op_i, {px - 0.10f, hy + 0.48f, 0.0f}, 0.24f, 0.02f, 0.24f, {0, 0, 0.26f}, 14, berry_col, toon_mat);
-                mesh3d::push_torus(op_v, op_i, {px - 0.06f, hy + 0.32f, 0.0f}, 0.23f, 0.036f, {0, 0, 0.20f}, 16, 6, mango_col, gold_em);
-                mesh3d::push_ellipsoid(op_v, op_i, {px - 0.16f, hy + 0.72f, 0.0f}, {0.095f, 0.095f, 0.095f}, {0,0,0}, 10, 6, mango_col, gold_em);
+                // Skin 4: ⭐ 星星魔法小尖帽
+                float hat_tilt = 0.26f + b_int * 0.22f - head_tilt * 0.5f;
+                mesh3d::push_torus(op_v, op_i, {hx - 0.01f, hy + 0.26f, 0.0f}, 0.34f, 0.06f, {0, 0, 0.16f + b_int * 0.12f}, 20, 6, berry_col, toon_mat);
+                mesh3d::push_cylinder(op_v, op_i, {hx - 0.06f, hy + 0.48f, 0.0f}, 0.24f, 0.02f, 0.24f, {0, 0, hat_tilt}, 14, berry_col, toon_mat);
+                mesh3d::push_torus(op_v, op_i, {hx - 0.02f, hy + 0.32f, 0.0f}, 0.23f, 0.036f, {0, 0, 0.20f + b_int * 0.12f}, 16, 6, mango_col, gold_em);
+                mesh3d::push_ellipsoid(op_v, op_i, {hx - 0.12f - b_int * 0.08f, hy + 0.72f, 0.0f}, {0.095f, 0.095f, 0.095f}, {0,0,0}, 10, 6, mango_col, gold_em);
             }
 
             // --- MARIO-KART HANG-GLIDER WINGS (unfold smoothly in Flight / Ship Portals!) ---
@@ -1681,79 +1698,56 @@ public:
                 mesh3d::push_wing_foil(op_v, op_i, {px - 0.05f, gy, -0.04f}, 0.88f, 0.42f, -1.25f, -0.22f, 0.08f, {-0.18f, 0, kart_pitch}, kart_col, toon_mat);
             }
 
-            // === SUPER MARIO-KART VOLUMETRIC NITRO BOOST VFX (Vivid Cel-Shaded Twin Jet Plumes + Mach Rings + Rainbow Ribbons!) ===
+            // === TRUE AAA VOLUMETRIC GPU NITRO BOOST VFX (pipe_vol_alpha + procedural shaders, ZERO plastic cones/hoops!) ===
             if (b_int > 0.02f) {
-                float flicker = 0.88f + 0.26f * std::sin(elapsed * 64.0f);
-                float flame_len = (2.10f + 1.65f * b_int) * flicker;
-                float flame_rad = (0.27f + 0.16f * b_int) * (0.92f + 0.16f * std::cos(elapsed * 54.0f));
-                // Vivid Mario-Kart 8 Super-Mini-Turbo Blue-Cyan / Fiery Coral-Orange outer cel flames + Sunny Gold inner core!
-                bool cyan_phase = ((static_cast<int>(elapsed * 18.0f) % 3) == 0);
-                const Vec4f flame_out_col = cyan_phase ? Vec4f{0.10f, 0.78f, 1.00f, 0.12f} : Vec4f{1.00f, 0.34f, 0.12f, 0.12f};
-                const Vec4f flame_out_em  = cyan_phase ? Vec4f{0.12f, 0.85f, 1.25f, 2.0f}  : Vec4f{1.25f, 0.42f, 0.08f, 2.0f};
-                const Vec4f flame_mid_col = {1.00f, 0.78f, 0.10f, 0.10f};
-                const Vec4f flame_mid_em  = {1.15f, 0.85f, 0.12f, 2.0f};
-                const Vec4f flame_tip_em  = {1.40f, 1.15f, 0.35f, 5.0f};
+                float flicker = 0.90f + 0.18f * std::sin(elapsed * 58.0f);
+                float flame_len = (1.65f + 1.45f * b_int) * flicker;
+                float flame_rad = (0.19f + 0.11f * b_int);
+                // Mario-Kart 8 Ultra-Turbo transition: electric blue-cyan at peak -> fiery amber-orange as boost settles!
+                float blue_mix = std::clamp((b_int - 0.42f) * 2.1f, 0.0f, 1.0f);
+                Vec4f jet_col = {
+                    1.00f * (1.0f - blue_mix) + 0.14f * blue_mix,
+                    0.50f * (1.0f - blue_mix) + 0.78f * blue_mix,
+                    0.08f * (1.0f - blue_mix) + 1.00f * blue_mix,
+                    std::min(0.95f, 0.45f + 0.55f * b_int)
+                };
+                Vec4f jet_shape = {6.0f, blue_mix, 0.0f, 0.0f}; // Shape 6 = Procedural Turbulent Blackbody Jet Fire!
 
-                // 1) TWIN BLAZING CEL-SHADED MARIO-KART AFTERBURNER JET PLUMES (100% vivid, zero white-out!)
-                for (float sz : {-0.25f, 0.25f}) {
-                    float ex = px - 0.82f;
+                // 1) TWIN ROARING PROCEDURAL TURBULENT JET AFTERBURNER PLUMES (smooth 7-ring profile, soft Fresnel edges!)
+                for (float sz : {-0.24f, 0.24f}) {
+                    float ex = px - 0.76f * sx_sq;
                     float ey = ky + 0.03f;
-                    // Outer sculpted roaring jet flame cone pointing -X!
-                    float o_r[5] = {flame_rad * 0.56f, flame_rad * 1.12f, flame_rad * 0.82f, flame_rad * 0.38f, 0.01f};
-                    float o_y[5] = {0.0f, flame_len * 0.22f, flame_len * 0.52f, flame_len * 0.80f, flame_len};
-                    mesh3d::push_lathe(op_v, op_i, {ex, ey, sz}, o_r, o_y, 5,
-                                       {0.0f, 0.0f, 1.5708f}, 14, flame_out_col, flame_out_em);
-                    // Inner sunny-gold turbo flame core slightly offset so both layers pop!
-                    float i_r[4] = {flame_rad * 0.36f, flame_rad * 0.70f, flame_rad * 0.36f, 0.01f};
-                    float i_y[4] = {0.0f, flame_len * 0.18f, flame_len * 0.44f, flame_len * 0.62f};
-                    mesh3d::push_lathe(op_v, op_i, {ex + 0.05f, ey + 0.03f, sz}, i_r, i_y, 4,
-                                       {0.0f, 0.0f, 1.5708f}, 10, flame_mid_col, flame_mid_em);
-                    // Crisp golden-orange nozzle ring flare around exhaust mouth!
-                    mesh3d::push_torus(op_v, op_i, {ex - 0.06f, ey, sz},
-                                       flame_rad * 0.85f, 0.048f, {0.0f, 0.0f, 1.5708f}, 14, 6, mango_col, flame_mid_em);
-                    // Subtle warm additive ignition glow right at the nozzle tip (never obscures kart!)
-                    mesh3d::push_ellipsoid(fx_v, fx_i, {ex - 0.12f, ey, sz},
-                                           {0.34f * flicker, 0.22f * flicker, 0.22f * flicker}, {0,0,0},
-                                           10, 6, {1.0f, 0.68f, 0.12f, 0.38f * b_int}, flame_tip_em);
+                    float o_r[7] = {flame_rad * 0.48f, flame_rad * 0.98f, flame_rad * 1.08f, flame_rad * 0.88f, flame_rad * 0.56f, flame_rad * 0.24f, 0.01f};
+                    float o_y[7] = {0.0f, flame_len * 0.12f, flame_len * 0.28f, flame_len * 0.48f, flame_len * 0.70f, flame_len * 0.88f, flame_len};
+                    mesh3d::push_lathe(fx_v, fx_i, {ex, ey, sz}, o_r, o_y, 7,
+                                       {0.0f, 0.0f, 1.5708f + kart_pitch * 0.4f}, 18, jet_col, jet_shape);
+                    // Tight inner white-blue supersonic core inside the exhaust!
+                    float i_r[5] = {flame_rad * 0.30f, flame_rad * 0.58f, flame_rad * 0.44f, flame_rad * 0.18f, 0.01f};
+                    float i_y[5] = {0.0f, flame_len * 0.14f, flame_len * 0.34f, flame_len * 0.52f, flame_len * 0.64f};
+                    mesh3d::push_lathe(fx_v, fx_i, {ex + 0.04f, ey, sz}, i_r, i_y, 5,
+                                       {0.0f, 0.0f, 1.5708f + kart_pitch * 0.4f}, 12, {0.95f, 0.98f, 1.0f, 0.92f * b_int}, {6.0f, 1.0f, 0.0f, 0.0f});
                 }
 
-                // 2) SLEEK GOLDEN-CYAN MACH SONIC SHOCK-COLLARS (Open center so Mochi-Kart stays 100% crisp in Chase Cam!)
-                mesh3d::push_torus(op_v, op_i, {px + 0.12f, ky + 0.16f, 0.0f},
-                                   1.18f + 0.14f * std::sin(elapsed * 42.0f), 0.058f * b_int + 0.015f,
-                                   {elapsed * 8.5f, 0.0f, 1.5708f}, 24, 6, sky_col, sky_em);
-                mesh3d::push_torus(op_v, op_i, {px - 0.68f, ky + 0.16f, 0.0f},
-                                   1.48f + 0.18f * std::cos(elapsed * 38.0f), 0.052f * b_int + 0.015f,
-                                   {-elapsed * 7.5f, 0.0f, 1.5708f}, 24, 6, coral_col, coral_em);
-                // Delicate translucent golden Mach slipstream cone around front bumper
-                float c_r[4] = {0.98f * (0.85f + 0.22f * b_int), 0.66f, 0.30f, 0.01f};
-                float c_y[4] = {-0.38f, 0.22f, 0.78f, 1.24f};
-                mesh3d::push_lathe(fx_v, fx_i, {px + 0.50f, ky + 0.12f, 0.0f}, c_r, c_y, 4,
-                                   {0.0f, 0.0f, -1.5708f}, 16, {1.0f, 0.72f, 0.12f, 0.22f * b_int}, {0.95f, 0.68f, 0.12f, 5.0f});
-
-                // 3) 4 FLYING 3D RAINBOW COMIC SPEED-CHEVRONS orbiting wide around the kart!
-                const Vec4f chev_orbit[4] = {coral_col, mango_col, sky_col, berry_col};
-                const Vec4f chev_orbit_em[4] = {coral_em, gold_em, sky_em, berry_em};
-                for (int ci = 0; ci < 4; ++ci) {
-                    float ang = elapsed * 9.0f + ci * 1.5708f;
-                    float ox = px - 0.35f - (ci & 1) * 0.95f;
-                    float oy = ky + 0.26f + std::sin(ang) * 1.12f;
-                    float oz = std::cos(ang) * 1.32f;
-                    mesh3d::push_beveled_box(op_v, op_i, {ox, oy, oz}, {0.85f * b_int, 0.055f, 0.055f}, 0.015f,
-                                             {0, 0, 0}, chev_orbit[ci], chev_orbit_em[ci]);
+                // 2) DELICATE TRANSLUCENT FRESNEL MACH CONDENSATION SHROUD (Shape 8: crystal clear center, wispy vapor rim!)
+                if (b_int > 0.32f) {
+                    float vapor_a = std::clamp((b_int - 0.32f) * 0.65f, 0.0f, 0.38f);
+                    float v_r[5] = {1.12f, 0.88f, 0.54f, 0.22f, 0.02f};
+                    float v_y[5] = {-0.55f, 0.05f, 0.58f, 0.98f, 1.28f};
+                    mesh3d::push_lathe(fx_v, fx_i, {px + 0.38f, ky + 0.18f, 0.0f}, v_r, v_y, 5,
+                                       {0.0f, 0.0f, -1.5708f + kart_pitch * 0.35f}, 20, {0.72f, 0.95f, 1.0f, vapor_a}, {8.0f, 0.0f, 0.0f, 0.0f});
                 }
             }
-            // Invulnerability Rainbow Star Halo (Kids Mode bounce protection!)
+            // Invulnerability Rainbow Star Halo (Shape 8 Fresnel vapor ring!)
             if (invuln_timer > 0.0f && (static_cast<int>(invuln_timer * 14.0f) % 2 == 0)) {
-                mesh3d::push_torus(fx_v, fx_i, {px, py + 0.12f, 0.0f}, 1.05f, 0.065f, {elapsed * 4.5f, elapsed * 3.0f, 0.0f}, 22, 6, {1.0f, 0.55f, 0.80f, 0.65f}, gold_em);
+                mesh3d::push_torus(fx_v, fx_i, {px, py + 0.12f, 0.0f}, 1.05f, 0.065f, {elapsed * 4.5f, elapsed * 3.0f, 0.0f}, 22, 6, {1.0f, 0.55f, 0.80f, 0.55f}, {8.0f, 0.0f, 0.0f, 0.0f});
             }
-            // Mint Candy Soap-Bubble Shield around Mochi-Kart!
+            // Mint Candy Soap-Bubble Shield around Mochi-Kart (Shape 8 translucent soap bubble!)
             if (has_shield) {
-                mesh3d::push_torus(fx_v, fx_i, {px, py + 0.10f, 0.0f}, 1.04f, 0.055f, {elapsed * 3.0f, elapsed * 2.2f, 0.0f}, 22, 6, {0.2f, 0.96f, 0.74f, 0.55f}, mint_em);
-                mesh3d::push_torus(fx_v, fx_i, {px, py + 0.10f, 0.0f}, 1.08f, 0.042f, {-elapsed * 2.5f, 1.57f, elapsed * 2.8f}, 22, 6, {0.2f, 0.96f, 0.74f, 0.45f}, mint_em);
+                mesh3d::push_ellipsoid(fx_v, fx_i, {px, py + 0.16f, 0.0f}, {1.12f, 0.96f, 0.96f}, {0, elapsed * 1.2f, 0}, 20, 14, {0.25f, 0.96f, 0.80f, 0.42f}, {8.0f, 0.0f, 0.0f, 0.0f});
             }
             if (magnet_timer > 0.0f) {
-                float mr = 1.14f + std::sin(elapsed * 12.0f) * 0.12f;
-                mesh3d::push_torus(fx_v, fx_i, {px, py + 0.10f, 0.0f}, mr, 0.048f, {1.5708f, elapsed * 5.0f, 0.0f}, 22, 6, {0.82f, 0.38f, 1.0f, 0.50f}, berry_em);
+                float mr = 1.14f + std::sin(elapsed * 12.0f) * 0.10f;
+                mesh3d::push_torus(fx_v, fx_i, {px, py + 0.10f, 0.0f}, mr, 0.048f, {1.5708f, elapsed * 5.0f, 0.0f}, 22, 6, {0.82f, 0.38f, 1.0f, 0.48f}, {8.0f, 0.0f, 0.0f, 0.0f});
             }
         }
 
@@ -1798,56 +1792,121 @@ public:
             }
         }
 
-        // 6. Expanding 3D Candy Shockwave Rings (Crisp Vivid Sonic-Boom Tunnel Rings!) + Rainbow Turbo Ribbons + Speed Needles
+        // 6. Translucent Fresnel Mach Vapor Rings (Shape 8) + Continuous Silky 3D Speed Ribbons (Shape 7) + Soft Glowing Sparks (Shape 9)
         for (const auto& sr : shock_rings) {
             float al = std::clamp(sr.life / std::max(sr.max_life, 0.01f), 0.0f, 1.0f);
             Vec3f ring_rot = sr.vertical ? Vec3f{0.0f, 0.0f, 1.5708f} : Vec3f{0.0f, 0.0f, 0.0f};
-            float tube_r = (sr.vertical ? 0.088f : 0.062f) * al + 0.022f;
-            if (sr.vertical) {
-                // Crisp high-saturation cel-shaded rainbow sonic-boom tunnel ring (zero white wash-out!)
-                mesh3d::push_torus(op_v, op_i, {sr.x, sr.y, sr.z}, sr.r, tube_r, ring_rot, 24, 6,
-                                   {sr.cr, sr.cg, sr.cb, 0.14f}, {sr.cr * 0.85f * al, sr.cg * 0.85f * al, sr.cb * 0.85f * al, 2.0f});
-            } else {
-                mesh3d::push_torus(fx_v, fx_i, {sr.x, sr.y, sr.z}, sr.r, tube_r, ring_rot, 22, 6,
-                                   {sr.cr, sr.cg, sr.cb, al * 0.58f}, {sr.cr * 1.0f, sr.cg * 1.0f, sr.cb * 1.0f, 5.0f});
-            }
+            // Delicate wispy aerodynamic shock condensation (NEVER solid plastic hoops!)
+            float tube_r = (sr.vertical ? 0.095f : 0.055f) * (0.45f + 0.55f * al);
+            mesh3d::push_torus(fx_v, fx_i, {sr.x, sr.y, sr.z}, sr.r, tube_r, ring_rot, 24, 6,
+                               {sr.cr, sr.cg, sr.cb, al * (sr.vertical ? 0.42f : 0.48f)}, {8.0f, 0.0f, 0.0f, 0.0f});
         }
         for (const auto& d : phys.debris) {
             mesh3d::push_beveled_box(op_v, op_i, {d.x, d.y, d.z}, {d.size, d.size * 0.65f, d.size * 0.85f}, d.size * 0.25f, {0.4f, 0.7f, 0.2f},
                                      {d.r, d.g, d.b, 0.18f}, toon_mat);
         }
+
+        // TRUE CONTINUOUS TRIANGLE-STRIP 3D AERODYNAMIC SPEED RIBBONS (Shape 7: silky Mario-Kart slipstreams!)
         const float b_trail = boost_intensity();
-        static constexpr float kRibR[5] = {1.00f, 1.00f, 0.18f, 0.12f, 0.82f};
-        static constexpr float kRibG[5] = {0.28f, 0.78f, 0.92f, 0.68f, 0.30f};
-        static constexpr float kRibB[5] = {0.56f, 0.10f, 0.52f, 1.00f, 1.00f};
-        for (size_t i = 1; i < trail.size(); ++i) {
-            float u = static_cast<float>(i) / static_cast<float>(trail.size());
-            if (b_trail > 0.04f) {
-                // Vivid 5-color cel-shaded Mario-Kart Rainbow Nitro Energy Ribbons streaming from BOTH rear tires/exhausts!
-                int ci = (static_cast<int>(i) / 2 + static_cast<int>(elapsed * 22.0f)) % 5;
-                Vec4f rc = {kRibR[ci], kRibG[ci], kRibB[ci], 0.14f};
-                Vec4f rem = {rc.x * 0.75f, rc.y * 0.75f, rc.z * 0.75f, 2.0f};
-                float stretch = 0.48f * u + 0.16f;
-                for (float rz : {-0.46f, 0.46f}) {
-                    mesh3d::push_beveled_box(op_v, op_i, {trail[i].x - 0.55f, trail[i].y - 0.16f, rz},
-                                             {stretch, (0.09f + 0.07f * b_trail) * u, 0.08f * u}, 0.02f, {0,0,0}, rc, rem);
+        auto push_ribbon_strip = [&](float z_off, float y_off, float half_w, Vec4f rcol, bool vertical_strip) {
+            if (trail.size() < 3) return;
+            uint32_t base = static_cast<uint32_t>(fx_v.size());
+            const size_t n = trail.size();
+            for (size_t i = 0; i < n; ++i) {
+                float u = static_cast<float>(i) / static_cast<float>(n - 1);
+                float hw = half_w * (0.15f + 0.85f * u);
+                Vec3f p = {trail[i].x - 0.70f, trail[i].y + y_off, z_off};
+                Vec3f off = vertical_strip ? Vec3f{0.0f, hw, 0.0f} : Vec3f{0.0f, 0.0f, hw};
+                Vec3f nrm = vertical_strip ? Vec3f{0.0f, 0.0f, 1.0f} : Vec3f{0.0f, 1.0f, 0.0f};
+                Vertex3D v0{}, v1{};
+                v0.pos[0] = p.x - off.x; v0.pos[1] = p.y - off.y; v0.pos[2] = p.z - off.z;
+                v1.pos[0] = p.x + off.x; v1.pos[1] = p.y + off.y; v1.pos[2] = p.z + off.z;
+                v0.normal[0] = v1.normal[0] = nrm.x; v0.normal[1] = v1.normal[1] = nrm.y; v0.normal[2] = v1.normal[2] = nrm.z;
+                v0.uv[0] = u; v0.uv[1] = 0.0f;
+                v1.uv[0] = u; v1.uv[1] = 1.0f;
+                v0.color[0] = v1.color[0] = rcol.x;
+                v0.color[1] = v1.color[1] = rcol.y;
+                v0.color[2] = v1.color[2] = rcol.z;
+                v0.color[3] = v1.color[3] = rcol.w;
+                v0.emission[0] = v1.emission[0] = 7.0f; // Shape 7 = Silky Continuous Speed Ribbon!
+                fx_v.push_back(v0);
+                fx_v.push_back(v1);
+                if (i > 0) {
+                    uint32_t k = base + static_cast<uint32_t>(i - 1) * 2u;
+                    fx_i.push_back(k);     fx_i.push_back(k + 1); fx_i.push_back(k + 2);
+                    fx_i.push_back(k + 1); fx_i.push_back(k + 3); fx_i.push_back(k + 2);
                 }
-            } else {
-                Vec4f tcol = (double_jumped || is_high_jumping) ? Vec4f{1.0f, 0.86f, 0.22f, u * 0.42f} : Vec4f{0.25f, 0.84f, 1.0f, u * 0.36f};
-                mesh3d::push_ellipsoid(fx_v, fx_i, trail[i], {0.18f * u, 0.14f * u, 0.10f * u}, {0,0,0}, 8, 5, tcol, {tcol.x * 0.85f, tcol.y * 0.85f, tcol.z * 0.85f, 5.0f});
             }
+        };
+        if (b_trail > 0.04f) {
+            // Silky cyan-blue & warm-gold Mario-Kart twin slipstream ribbons from exhausts + subtle white wingtip trails!
+            Vec4f main_rib = {0.20f, 0.86f, 1.00f, 0.72f * b_trail};
+            Vec4f warm_rib = {1.00f, 0.72f, 0.16f, 0.62f * b_trail};
+            Vec4f wing_rib = {0.94f, 0.98f, 1.00f, 0.44f * b_trail};
+            for (float rz : {-0.28f, 0.28f}) {
+                push_ribbon_strip(rz, -0.04f, 0.22f * b_trail + 0.06f, main_rib, false);
+                push_ribbon_strip(rz, -0.04f, 0.18f * b_trail + 0.05f, warm_rib, true);
+            }
+            for (float wz : {-0.54f, 0.54f}) {
+                push_ribbon_strip(wz, 0.26f, 0.075f * b_trail + 0.02f, wing_rib, false);
+                push_ribbon_strip(wz, 0.26f, 0.075f * b_trail + 0.02f, wing_rib, true);
+            }
+        } else if (double_jumped || is_high_jumping) {
+            push_ribbon_strip(0.0f, -0.08f, 0.16f, {1.0f, 0.86f, 0.28f, 0.48f}, true);
+            push_ribbon_strip(0.0f, -0.08f, 0.16f, {1.0f, 0.86f, 0.28f, 0.48f}, false);
         }
+
+        // VELOCITY-ALIGNED SOFT GLOWING SPARKS & DELICATE TRANSLUCENT AIR-STREAM WISPS (Shape 9: ZERO cube edges!)
+        auto push_spark_quad = [&](Vec3f pos, Vec3f dir, float half_len, float half_wid, Vec4f col) {
+            float dlen = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+            Vec3f fwd = (dlen > 1e-4f) ? Vec3f{dir.x / dlen, dir.y / dlen, dir.z / dlen} : Vec3f{1.0f, 0.0f, 0.0f};
+            // Emit crossed horizontal + vertical ribbon-quads so sparks & wind wisps look razor-sharp in BOTH Side & Chase cams!
+            Vec3f up1 = (std::fabs(fwd.y) < 0.9f) ? Vec3f{0.0f, 1.0f, 0.0f} : Vec3f{0.0f, 0.0f, 1.0f};
+            // right = cross(fwd, up1)
+            Vec3f r1 = {fwd.y * up1.z - fwd.z * up1.y, fwd.z * up1.x - fwd.x * up1.z, fwd.x * up1.y - fwd.y * up1.x};
+            float rl = std::sqrt(r1.x * r1.x + r1.y * r1.y + r1.z * r1.z);
+            if (rl > 1e-4f) { r1.x /= rl; r1.y /= rl; r1.z /= rl; }
+            Vec3f u2 = {r1.y * fwd.z - r1.z * fwd.y, r1.z * fwd.x - r1.x * fwd.z, r1.x * fwd.y - r1.y * fwd.x};
+
+            const Vec3f axes[2] = {r1, u2};
+            for (int p = 0; p < 2; ++p) {
+                Vec3f s_ax = axes[p];
+                Vec3f nrm = axes[1 - p];
+                uint32_t base = static_cast<uint32_t>(fx_v.size());
+                Vec3f corners[4] = {
+                    {pos.x - fwd.x * half_len - s_ax.x * half_wid, pos.y - fwd.y * half_len - s_ax.y * half_wid, pos.z - fwd.z * half_len - s_ax.z * half_wid},
+                    {pos.x + fwd.x * half_len - s_ax.x * half_wid, pos.y + fwd.y * half_len - s_ax.y * half_wid, pos.z + fwd.z * half_len - s_ax.z * half_wid},
+                    {pos.x + fwd.x * half_len + s_ax.x * half_wid, pos.y + fwd.y * half_len + s_ax.y * half_wid, pos.z + fwd.z * half_len + s_ax.z * half_wid},
+                    {pos.x - fwd.x * half_len + s_ax.x * half_wid, pos.y - fwd.y * half_len + s_ax.y * half_wid, pos.z - fwd.z * half_len + s_ax.z * half_wid}
+                };
+                const float uvs[4][2] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}};
+                for (int c = 0; c < 4; ++c) {
+                    Vertex3D vx{};
+                    vx.pos[0] = corners[c].x; vx.pos[1] = corners[c].y; vx.pos[2] = corners[c].z;
+                    vx.normal[0] = nrm.x; vx.normal[1] = nrm.y; vx.normal[2] = nrm.z;
+                    vx.uv[0] = uvs[c][0]; vx.uv[1] = uvs[c][1];
+                    vx.color[0] = col.x; vx.color[1] = col.y; vx.color[2] = col.z; vx.color[3] = col.w;
+                    vx.emission[0] = 9.0f; // Shape 9 = Soft Glowing Spark / Wind-Wisp Sprite!
+                    fx_v.push_back(vx);
+                }
+                fx_i.push_back(base);     fx_i.push_back(base + 1); fx_i.push_back(base + 2);
+                fx_i.push_back(base);     fx_i.push_back(base + 2); fx_i.push_back(base + 3);
+            }
+        };
         for (const auto& pt : particles) {
             float al = std::clamp(pt.life / std::max(pt.max_life, 0.01f), 0.0f, 1.0f);
-            float sz = pt.size * (0.50f + 0.55f * al);
-            // Elongate high-velocity horizontal hyper-speed wind needles into crisp vibrant razor speed-streaks!
-            bool is_streak = (std::fabs(pt.vx) > 22.0f && std::fabs(pt.grav) < 0.1f);
-            if (is_streak) {
-                mesh3d::push_beveled_box(op_v, op_i, {pt.x, pt.y, pt.z}, {sz * 10.5f, sz * 0.36f, sz * 0.36f}, 0.01f, {0,0,0},
-                                         {1.0f, 0.88f, 0.22f, 0.12f}, gold_em);
+            float sz = pt.size * (0.45f + 0.55f * al);
+            bool is_wind = (std::fabs(pt.vx) > 20.0f && std::fabs(pt.grav) < 0.1f);
+            if (is_wind) {
+                // Whisper-thin translucent aerodynamic white-cyan wind wisp (NOT a yellow plastic ruler!)
+                push_spark_quad({pt.x, pt.y, pt.z}, {pt.vx, pt.vy, pt.vz}, sz * 22.0f, sz * 0.55f,
+                                {0.92f, 0.98f, 1.00f, al * 0.34f});
             } else {
-                mesh3d::push_obox(fx_v, fx_i, {pt.x, pt.y, pt.z}, {sz, sz, sz}, {0.5f, 0.5f, 0.5f},
-                                  {pt.r, pt.g, pt.b, al * 0.58f}, {pt.r * 0.95f, pt.g * 0.95f, pt.b * 0.95f, 5.0f});
+                // Crisp velocity-stretched fiery spark / candy glitter streak!
+                float vmag = std::sqrt(pt.vx * pt.vx + pt.vy * pt.vy + pt.vz * pt.vz);
+                float hlen = sz * (1.25f + std::min(vmag * 0.16f, 3.8f));
+                push_spark_quad({pt.x, pt.y, pt.z}, {pt.vx, pt.vy, pt.vz}, hlen, sz * 0.95f,
+                                {pt.r, pt.g, pt.b, al * 0.90f});
             }
         }
 

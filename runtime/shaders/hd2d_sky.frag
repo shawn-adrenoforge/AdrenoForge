@@ -111,31 +111,26 @@ void main() {
         sky = mix(sky, vec3(1.0, 0.99, 0.88), sunCore);
 
         // Subtle sunlit sky diagonal candy rays
-        float rayAngle = atan(sd.y, sd.x) + t * (0.12 + boostI * 0.85);
-        float rays = smoothstep(0.55, 0.95, sin(rayAngle * 10.0)) * smoothstep(0.75, 0.12, sr) * (0.09 + boostI * 0.18);
+        float rayAngle = atan(sd.y, sd.x) + t * 0.12;
+        float rays = smoothstep(0.55, 0.95, sin(rayAngle * 10.0)) * smoothstep(0.75, 0.12, sr) * (0.09 + boostI * 0.07);
         sky += vec3(1.0, 0.98, 0.88) * rays;
 
-        // 2 Parallax layers of crisp stylized Nintendo fluffy clouds (zip faster during Super Nitro Boost!)
-        float cBack = cloud_layer(uv, 0.42, 3.2, 0.022 + boostI * 0.095, t, 1.7);
+        // 2 Parallax layers of crisp stylized Nintendo fluffy clouds (steady scroll speed, zero teleport!)
+        float cBack = cloud_layer(uv, 0.42, 3.2, 0.022, t, 1.7);
         float mBack = smoothstep(0.015, -0.008, cBack);
         vec3 colBack = mix(vec3(0.99, 0.99, 1.0), cloudShade, smoothstep(0.36, 0.48, uv.y) * 0.65);
         sky = mix(sky, colBack, mBack * 0.88);
 
-        float cFront = cloud_layer(uv, 0.58, 2.3, 0.042 + boostI * 0.14, t, 5.3);
+        float cFront = cloud_layer(uv, 0.58, 2.3, 0.042, t, 5.3);
         float mFront = smoothstep(0.014, -0.008, cFront);
         vec3 colFront = mix(vec3(1.0, 1.0, 1.0), cloudShade, smoothstep(0.52, 0.65, uv.y) * 0.72);
         sky = mix(sky, colFront, mFront * 0.96);
 
-        // MARIO-KART HYPERSPEED RADIAL SKY STREAKS & GOLDEN-CYAN ENERGY BLOOM DURING BOOST!
+        // Subtle atmospheric sky energy lift on outer horizon during Super Turbo
         if (boostI > 0.01) {
-            vec2 cOff = (uv - vec2(0.50, 0.54)) * vec2(1.77, 1.0);
-            float cDist = length(cOff);
-            float cAng = atan(cOff.y, cOff.x);
-            float streak1 = smoothstep(0.72, 0.98, sin(cAng * 32.0 + t * 24.0) * sin(cAng * 19.0 - t * 18.0));
-            float edgeMask = smoothstep(0.28, 0.92, cDist);
-            vec3 warpCol = mix(vec3(1.00, 0.92, 0.42), vec3(0.28, 0.95, 1.00), 0.5 + 0.5 * sin(cAng * 4.0 + t * 14.0));
-            sky += warpCol * streak1 * edgeMask * boostI * 0.52;
-            sky += vec3(1.00, 0.86, 0.35) * pow(edgeMask, 2.0) * boostI * 0.24;
+            vec2 cOff = (uv - vec2(0.50, 0.52)) * vec2(1.77, 1.0);
+            float edgeMask = smoothstep(0.45, 1.05, length(cOff));
+            sky += vec3(0.18, 0.62, 0.95) * edgeMask * boostI * 0.14;
         }
 
         // Soft warm pastel horizon glow at bottom
