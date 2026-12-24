@@ -434,7 +434,8 @@ public:
         }
     }
 
-    // Deterministic 5-Act Level Generator with Moving 3D Obstacles & 4 Distinct Reward Items!
+    // Nintendo Kishotenketsu (起·承·转·合) 18-Stage Handcrafted Set-Piece Composer!
+    // Every stage opens with its OWN signature mechanic right in the first 3 seconds & develops through 4 distinct acts!
     void build_5act_course(const NpdLevelMeta& m) {
         objects.clear();
         uint32_t seed = 0x51A7E001u ^ static_cast<uint32_t>(m.id * 2654435761u);
@@ -451,149 +452,340 @@ public:
             }
         };
 
-        const float base_lvl_speed = kBaseSpeed * m.speed_scale;
-        const float beat_dx = speed * (60.0f / m.bpm); // Matches actual running speed so every beat jump fits cleanly!
-        const float act2_x = course_len * 0.20f;
-        const float act3_x = course_len * 0.42f;
-        const float act4_x = course_len * 0.62f;
-        const float act5_x = course_len * 0.80f;
+        const float beat_dx = speed * (60.0f / m.bpm);
+        const float pup_y = kids_mode ? 2.45f : 3.25f;
+        const float pace = kids_mode ? 1.12f : 1.0f;
 
-        // Place Auto Rainbow Relay Checkpoints (5 dense flags at 16/32/48/64/80% for zero-frustration play!)
-        const float relay_fracs[5] = { 0.16f, 0.32f, 0.48f, 0.64f, 0.80f };
+        // === 9 HAND-CRAFTED SIGNATURE 3D SET-PIECE TEMPLATES (Returns X advance!) ===
+        // SP 0: Turbo Highway — Chained Rainbow Boost Pads + optional smashable biscuit walls!
+        auto sp_turbo_highway = [&](float sx, bool with_barriers) -> float {
+            objects.push_back({NpdObjType::BoostPad, sx, 0.0f, 3.2f, 0.22f, 0.0f, 0.0f, 0.0f, false, sx, 0.0f});
+            add_crystal_arc(sx + 2.2f, 1.15f, 1.45f, 5, 1.45f);
+            if (with_barriers) {
+                objects.push_back({NpdObjType::Barrier, sx + 7.2f, 0.0f, 0.6f, 2.8f, 0.0f, 0.0f, 0.0f, false, sx + 7.2f, 0.0f});
+            }
+            objects.push_back({NpdObjType::BoostPad, sx + 11.5f, 0.0f, 3.2f, 0.22f, 0.0f, 0.0f, 0.0f, false, sx + 11.5f, 0.0f});
+            add_crystal_arc(sx + 13.8f, 1.20f, 2.55f, 5, 1.45f);
+            if (with_barriers) {
+                objects.push_back({NpdObjType::Barrier, sx + 18.8f, 0.0f, 0.6f, 2.8f, 0.0f, 0.0f, 0.0f, false, sx + 18.8f, 0.0f});
+            }
+            return 23.5f * pace;
+        };
+
+        // SP 1: Ascending Sky Staircase — Sonic/Mario High-Route (VIP Sky Gems) vs Safe Lower Road!
+        auto sp_sky_staircase = [&](float sx, bool add_pickup) -> float {
+            objects.push_back({NpdObjType::Block, sx,        0.0f, 4.4f, 1.35f, 0.0f, 0.0f, 0.0f, false, sx, 0.0f});
+            add_crystal_arc(sx + 0.6f, 2.05f, 2.65f, 3, 1.25f);
+            objects.push_back({NpdObjType::MovingBlock, sx + 6.4f, 1.85f, 4.6f, 0.58f, 1.85f, 0.35f, 1.8f, false, sx + 6.4f, 0.0f});
+            add_crystal_arc(sx + 7.2f, 3.15f, 3.75f, 3, 1.25f);
+            objects.push_back({NpdObjType::MovingBlock, sx + 13.2f, 3.05f, 5.2f, 0.58f, 3.05f, 0.35f, 1.8f, false, sx + 13.2f, 1.57f});
+            add_crystal_arc(sx + 14.0f, 4.25f, 4.65f, 4, 1.20f);
+            if (add_pickup) {
+                objects.push_back({NpdObjType::MagnetPickup, sx + 16.0f, 4.35f, 0.85f, 0.85f, 4.35f, 0.0f, 0.0f, false, sx + 16.0f, 0.0f});
+            }
+            // Lower road alternative: single gentle boost pad underneath the upper bridge!
+            objects.push_back({NpdObjType::BoostPad, sx + 10.2f, 0.0f, 3.2f, 0.22f, 0.0f, 0.0f, 0.0f, false, sx + 10.2f, 0.0f});
+            return 22.0f * pace;
+        };
+
+        // SP 2: Trampoline Bounce-Chain — 3 Consecutive Spring Pads bouncing across high crystal rainbows!
+        auto sp_trampoline_chain = [&](float sx, bool super_pad) -> float {
+            NpdObjType pt = super_pad ? NpdObjType::SuperPad : NpdObjType::Pad;
+            float step = super_pad ? 8.6f : 7.4f;
+            for (int k = 0; k < 3; ++k) {
+                float px_k = sx + k * step;
+                objects.push_back({pt, px_k, 0.0f, 1.6f, 0.35f, 0.0f, 0.0f, 0.0f, false, px_k, 0.0f});
+                add_crystal_arc(px_k + 1.4f, 2.35f, super_pad ? 4.35f : 3.65f, 4, (step - 2.6f) / 3.0f);
+                if (k < 2) {
+                    objects.push_back({NpdObjType::Spike, px_k + step * 0.52f, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false, px_k + step * 0.52f, 0.0f});
+                }
+            }
+            return (step * 3.0f + 4.5f) * pace;
+        };
+
+        // SP 3: Sky-Orb Chain — Tap Jump on Mid-Air Glowing Orbs onto an Elevated Crystal Platform!
+        auto sp_orb_skyline = [&](float sx) -> float {
+            objects.push_back({NpdObjType::Pad, sx, 0.0f, 1.6f, 0.35f, 0.0f, 0.0f, 0.0f, false, sx, 0.0f});
+            objects.push_back({NpdObjType::Orb, sx + 4.6f, 3.05f, 1.4f, 1.4f, 3.05f, 0.0f, 0.0f, false, sx + 4.6f, 0.0f});
+            add_crystal_arc(sx + 1.5f, 2.2f, 3.3f, 3, 1.2f);
+            objects.push_back({NpdObjType::Orb, sx + 10.2f, 3.55f, 1.4f, 1.4f, 3.55f, 0.0f, 0.0f, false, sx + 10.2f, 0.0f});
+            add_crystal_arc(sx + 6.4f, 3.1f, 4.1f, 3, 1.3f);
+            objects.push_back({NpdObjType::Block, sx + 14.4f, 2.45f, 5.4f, 0.58f, 2.45f, 0.0f, 0.0f, false, sx + 14.4f, 0.0f});
+            add_crystal_arc(sx + 15.2f, 3.5f, 4.0f, 4, 1.15f);
+            return 23.0f * pace;
+        };
+
+        // SP 4: Pendulum Carnival Parade — Synchronized Twin Swinging Candy Balls!
+        auto sp_pendulum_parade = [&](float sx) -> float {
+            objects.push_back({NpdObjType::Pendulum, sx + 2.0f, 2.2f, 1.2f, 1.2f, 5.85f, 0.68f, 2.25f + m.stars * 0.14f, false, sx + 2.0f, 0.0f});
+            add_crystal_arc(sx, 1.15f, 2.25f, 4, 1.25f);
+            objects.push_back({NpdObjType::Pendulum, sx + 11.2f, 2.2f, 1.2f, 1.2f, 5.85f, 0.68f, 2.25f + m.stars * 0.14f, false, sx + 11.2f, 3.14159f});
+            add_crystal_arc(sx + 9.2f, 1.15f, 2.25f, 4, 1.25f);
+            return 19.0f * pace;
+        };
+
+        // SP 5: Rhythm Crusher Wave — Alternating Beat-Synced Toy-Thwomp Crushers!
+        auto sp_crusher_wave = [&](float sx) -> float {
+            objects.push_back({NpdObjType::Crusher, sx + 2.0f, 2.6f, 1.6f, 2.8f, 5.75f, 2.75f, m.bpm / 60.0f, false, sx + 2.0f, 0.0f});
+            add_crystal_arc(sx + 0.5f, 1.15f, 2.15f, 3, 1.35f);
+            objects.push_back({NpdObjType::Crusher, sx + 10.6f, 2.6f, 1.6f, 2.8f, 5.75f, 2.75f, m.bpm / 60.0f, false, sx + 10.6f, 3.14159f});
+            add_crystal_arc(sx + 9.0f, 1.15f, 2.15f, 3, 1.35f);
+            return 18.5f * pace;
+        };
+
+        // SP 6: Gliding Maglev Elevator Sky-Bridge — Vertical Moving Platforms + Hover Bee!
+        auto sp_elevator_sky = [&](float sx) -> float {
+            objects.push_back({NpdObjType::MovingBlock, sx, 1.50f, 4.8f, 0.58f, 1.50f, 0.68f, 2.0f + m.stars * 0.10f, false, sx, 0.0f});
+            add_crystal_arc(sx + 0.7f, 2.65f, 3.45f, 4, 1.10f);
+            objects.push_back({NpdObjType::PatrolDrone, sx + 8.5f, 2.55f, 1.2f, 0.8f, 2.55f, kids_mode ? 0.68f : 0.95f, 2.4f, false, sx + 8.5f, 1.2f});
+            objects.push_back({NpdObjType::MovingBlock, sx + 11.4f, 2.15f, 4.8f, 0.58f, 2.15f, 0.72f, 2.1f + m.stars * 0.10f, false, sx + 11.4f, 3.14159f});
+            add_crystal_arc(sx + 12.1f, 3.30f, 4.05f, 4, 1.10f);
+            return 20.5f * pace;
+        };
+
+        // SP 7: Cone & Hover-Cone Slalom — Classic Rhythmic Short/High Jump Hurdles!
+        auto sp_cone_slalom = [&](float sx) -> float {
+            objects.push_back({NpdObjType::Spike, sx, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false, sx, 0.0f});
+            add_crystal_arc(sx - 1.4f, 1.35f, 2.55f, 3, 1.35f);
+            objects.push_back({NpdObjType::HoverSpike, sx + 8.4f, 0.0f, 1.0f, 1.35f, 0.0f, 1.55f, 2.0f + m.stars * 0.12f, false, sx + 8.4f, 0.5f});
+            add_crystal_arc(sx + 6.8f, 1.45f, 2.85f, 4, 1.25f);
+            return 16.5f * pace;
+        };
+
+        // SP 8: Pinwheel Saw / Laser Rhythm Gate Showcase!
+        auto sp_pinwheel_gauntlet = [&](float sx, bool laser) -> float {
+            if (laser && m.has_laser_gate) {
+                objects.push_back({NpdObjType::LaserGate, sx + 1.0f, 0.0f, 0.6f, 2.8f, 0.0f, 0.0f, m.bpm / 60.0f, false, sx + 1.0f, 0.0f});
+                objects.push_back({NpdObjType::BoostPad, sx + 5.8f, 0.0f, 3.2f, 0.22f, 0.0f, 0.0f, 0.0f, false, sx + 5.8f, 0.0f});
+                objects.push_back({NpdObjType::LaserGate, sx + 11.8f, 0.0f, 0.6f, 2.8f, 0.0f, 0.0f, m.bpm / 60.0f, false, sx + 11.8f, 1.57f});
+                add_crystal_arc(sx + 6.5f, 1.35f, 2.65f, 4, 1.35f);
+                return 17.5f * pace;
+            }
+            objects.push_back({NpdObjType::Saw, sx + 2.0f, 1.45f, 2.0f, 2.0f, 1.45f, 0.65f, 2.4f + m.stars * 0.12f, false, sx + 2.0f, 0.0f});
+            add_crystal_arc(sx + 0.4f, 2.45f, 3.75f, 4, 1.25f);
+            objects.push_back({NpdObjType::Saw, sx + 10.5f, 3.45f, 2.0f, 2.0f, 3.45f, 0.55f, 2.4f + m.stars * 0.12f, true, sx + 10.5f, 2.2f});
+            add_crystal_arc(sx + 8.8f, 1.15f, 1.55f, 4, 1.25f);
+            return 18.0f * pace;
+        };
+
+        // 1. Place Auto Rainbow Relay Checkpoints (5 dense flags for zero-frustration play!)
+        const float relay_fracs[5] = { 0.18f, 0.36f, 0.54f, 0.72f, 0.86f };
         for (float rf : relay_fracs) {
-            float rx = course_len * rf - beat_dx * 2.0f;
+            float rx = course_len * rf - beat_dx * 1.5f;
             objects.push_back({NpdObjType::RelayGate, rx, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, rx, 0.0f});
         }
 
-        // Place 3 Reachable Gold Stars across 28%, 58%, 88% with crystal jump-guide arcs leading right to each star!
+        // 2. Place 3 Reachable Gold Stars across 28%, 58%, 88% with crystal jump-guide arcs!
         const float shard_xs[3] = { course_len * 0.28f, course_len * 0.58f, course_len * 0.88f };
-        const float shard_y = kids_mode ? 2.15f : 3.25f;
+        const float shard_y = kids_mode ? 2.25f : 3.25f;
         for (int s = 0; s < 3; ++s) {
             objects.push_back({NpdObjType::Shard, shard_xs[s], shard_y, 0.9f, 0.9f, shard_y, 0.0f, 0.0f, false, shard_xs[s], static_cast<float>(s)});
-            add_crystal_arc(shard_xs[s] - 2.4f, 1.15f, shard_y - 0.15f, 3, 1.15f);
+            add_crystal_arc(shard_xs[s] - 2.4f, 1.20f, shard_y - 0.15f, 3, 1.15f);
         }
 
-        // Act 3 Form-Shift Portals (Mario-Kart Hang-Glider or Anti-Grav)
-        bool in_ship_zone = false;
-        bool in_grav_zone = false;
-        if (m.has_ship) {
-            objects.push_back({NpdObjType::PortalShip, act3_x, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act3_x, 0.0f});
-            objects.push_back({NpdObjType::PortalCube, act4_x, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act4_x, 0.0f});
+        // 3. PER-LEVEL SIGNATURE FORM-SHIFT ZONES (Lv.7/8/9 launch Hang-Glider EARLY; Lv.10/11 flip Gravity EARLY!)
+        struct Zone { float a; float b; bool ship; };
+        std::vector<Zone> zones;
+        if (m.id == 7 || m.id == 8) {
+            // Ch.3 Hang-Glider Showcase: Immediate Glider Flight right in Act 1 + Second Glider Run in Act 3!
+            zones.push_back({22.0f, course_len * 0.34f, true});
+            zones.push_back({course_len * 0.58f, course_len * 0.80f, true});
+        } else if (m.id == 9) {
+            zones.push_back({course_len * 0.24f, course_len * 0.48f, true});
+            zones.push_back({course_len * 0.66f, course_len * 0.84f, true});
+        } else if (m.id == 10) {
+            // Ch.4 Upside-Down Ice Cream: Immediate Anti-Grav Ceiling Run right in Act 1 + Act 3!
+            zones.push_back({22.0f, course_len * 0.34f, false});
+            zones.push_back({course_len * 0.56f, course_len * 0.78f, false});
+        } else if (m.id == 11) {
+            // Mirror City: 3x Rapid Floor <-> Ceiling Mirror Flips!
+            zones.push_back({24.0f, course_len * 0.26f, false});
+            zones.push_back({course_len * 0.42f, course_len * 0.60f, false});
+            zones.push_back({course_len * 0.74f, course_len * 0.88f, false});
+        } else if (m.has_ship && m.has_grav) {
+            zones.push_back({course_len * 0.26f, course_len * 0.46f, true});
+            zones.push_back({course_len * 0.58f, course_len * 0.76f, false});
+        } else if (m.has_ship) {
+            zones.push_back({course_len * 0.34f, course_len * 0.60f, true});
         } else if (m.has_grav) {
-            objects.push_back({NpdObjType::PortalGrav, act3_x, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act3_x, 0.0f});
-            objects.push_back({NpdObjType::PortalGravNorm, act4_x, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act4_x, 0.0f});
-        }
-        if (m.has_grav && m.has_ship) {
-            objects.push_back({NpdObjType::PortalGrav, act4_x + beat_dx * 6.0f, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act4_x + beat_dx * 6.0f, 0.0f});
-            objects.push_back({NpdObjType::PortalGravNorm, act5_x - beat_dx * 4.0f, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, act5_x - beat_dx * 4.0f, 0.0f});
+            zones.push_back({course_len * 0.34f, course_len * 0.60f, false});
         }
 
-        // Opening Showcase Set-Pieces (x = 12 .. 68m): Mario-Kart Rainbow Boost Pad + moving obstacles + rewards!
-        const float pup_y = kids_mode ? 2.45f : 3.25f;
-        objects.push_back({NpdObjType::BoostPad, 12.2f, 0.0f, 3.2f, 0.22f, 0.0f, 0.0f, 0.0f, false, 12.2f, 0.0f});
-        add_crystal_arc(14.5f, 1.3f, 2.65f, 4, 1.35f);
-        objects.push_back({NpdObjType::HoverSpike, 18.0f, 0.0f, 1.0f, 1.35f, 0.0f, 1.65f, 2.1f, false, 18.0f, 0.0f});
-        objects.push_back({NpdObjType::MovingBlock, 27.0f, 1.45f, 4.6f, 0.55f, 1.45f, 0.60f, 2.0f, false, 27.0f, 0.5f});
-        objects.push_back({NpdObjType::ShieldPickup, 31.5f, pup_y, 0.85f, 0.85f, pup_y, 0.0f, 0.0f, false, 31.5f, 0.0f});
-        objects.push_back({NpdObjType::Pendulum, 42.0f, 2.2f, 1.2f, 1.2f, 5.85f, 0.65f, 2.3f, false, 42.0f, 0.0f});
-        add_crystal_arc(40.0f, 1.15f, 1.85f, 4, 1.25f);
-        objects.push_back({NpdObjType::MagnetPickup, 51.0f, pup_y, 0.85f, 0.85f, pup_y, 0.0f, 0.0f, false, 51.0f, 0.0f});
-        objects.push_back({NpdObjType::PatrolDrone, 54.5f, 2.55f, 1.2f, 0.8f, 2.55f, kids_mode ? 0.72f : 1.0f, 2.5f, false, 54.5f, 1.2f});
-        objects.push_back({NpdObjType::BoostPad, 60.5f, 0.0f, 3.2f, 0.22f, 0.0f, 0.0f, 0.0f, false, 60.5f, 0.0f});
-        objects.push_back({NpdObjType::Crusher, 66.0f, 2.6f, 1.6f, 2.8f, 5.75f, 2.75f, m.bpm / 60.0f, false, 66.0f, 0.0f});
-        add_crystal_arc(63.5f, 1.10f, 2.30f, 5, 1.30f);
+        for (const auto& z : zones) {
+            objects.push_back({z.ship ? NpdObjType::PortalShip : NpdObjType::PortalGrav, z.a, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, z.a, 0.0f});
+            objects.push_back({z.ship ? NpdObjType::PortalCube : NpdObjType::PortalGravNorm, z.b, 2.2f, 1.0f, 4.4f, 2.2f, 0.0f, 0.0f, false, z.b, 0.0f});
+        }
 
-        // Populate every 2.8-3.8 beats along the course with dynamic moving obstacles & reward ribbons!
-        float x = 76.0f;
-        int boss_nodes_placed = 0;
-        int setpiece_idx = 0;
-        (void)base_lvl_speed;
-        while (x < course_len - 18.0f) {
-            if (std::fabs(x - act3_x) < beat_dx * 2.5f ||
-                std::fabs(x - act4_x) < beat_dx * 2.5f ||
-                std::fabs(x - act5_x) < beat_dx * 2.5f) {
-                x += beat_dx * 2.0f;
+        auto near_portal = [&](float tx) -> bool {
+            for (const auto& z : zones) {
+                if (std::fabs(tx - z.a) < 7.5f || std::fabs(tx - z.b) < 7.5f) return true;
+            }
+            return false;
+        };
+        auto zone_at = [&](float tx) -> int { // 0=normal, 1=ship, 2=grav
+            for (const auto& z : zones) {
+                if (tx > z.a + 3.0f && tx < z.b - 3.0f) return z.ship ? 1 : 2;
+            }
+            return 0;
+        };
+
+        // 4. DISTINCT PER-LEVEL OPENING SHOWCASE (x = 12m..40m — NO MORE COPY-PASTE LV.1..18!)
+        float x = 12.5f;
+        switch (m.id) {
+            case 1: // 棉花糖晴空赛道: Welcome Boost + Sky Staircase!
+                x += sp_turbo_highway(x, false);
+                x += sp_sky_staircase(x, false);
+                break;
+            case 2: // 彩虹跳跳糖大桥: Immediate 3-Pad Trampoline Bounce Bridge!
+                x += sp_trampoline_chain(x, false);
+                x += sp_sky_staircase(x, true);
+                break;
+            case 3: // 脆皮饼干冲刺道: Immediate Boost-Smash through Biscuit Barriers!
+                x += sp_turbo_highway(x, true);
+                x += sp_cone_slalom(x);
+                break;
+            case 4: // 芒果布丁摩天轮: Sunset Ferris Wheel Elevators + Mid-Air Sky-Orbs!
+                x += sp_elevator_sky(x);
+                x += sp_orb_skyline(x);
+                break;
+            case 5: // 草莓奶昔云端弯: Super-Trampoline High/Low Dual-Deck Skyway!
+                x += sp_trampoline_chain(x, true);
+                x += sp_sky_staircase(x, true);
+                break;
+            case 6: // 糖果海港嘉年华: Carnival Twin Pendulums + Rhythm Crushers!
+                x += sp_pendulum_parade(x);
+                x += sp_crusher_wave(x);
+                break;
+            case 7: // 星光滑翔大冒险: Boost into Immediate Hang-Glider Cloud Canyon (Portal at 22m)!
+            case 8: // 旋转棒棒糖乐园: Boost into Immediate Glider + Spinning Pinwheels!
+                objects.push_back({NpdObjType::BoostPad, x, 0.0f, 3.2f, 0.22f, 0.0f, 0.0f, 0.0f, false, x, 0.0f});
+                add_crystal_arc(x + 2.0f, 1.4f, 2.5f, 4, 1.3f);
+                x = 27.5f;
+                break;
+            case 9: // 泡泡糖飞行赛道: Biscuit Smash into Flight!
+                x += sp_turbo_highway(x, true);
+                x += sp_pinwheel_gauntlet(x, false);
+                break;
+            case 10: // 奇幻倒立冰淇淋: Boost into Immediate Anti-Grav Crystal Ceiling (Portal at 22m)!
+            case 11: // 梦幻水晶镜子城: Mirror Flips right from start!
+                objects.push_back({NpdObjType::BoostPad, x, 0.0f, 3.2f, 0.22f, 0.0f, 0.0f, 0.0f, false, x, 0.0f});
+                add_crystal_arc(x + 2.0f, 1.3f, 2.3f, 4, 1.3f);
+                x = 27.5f;
+                break;
+            case 12: // 缤纷糖果大派对: 3D Chase Cam Ice Crystal Fiesta!
+                x += sp_turbo_highway(x, true);
+                x += sp_elevator_sky(x);
+                break;
+            case 13: // 星星连跳彩虹谷: Starlight Galaxy Sky-Orb & Trampoline Valley!
+                x += sp_orb_skyline(x);
+                x += sp_trampoline_chain(x, true);
+                break;
+            case 14: // 云朵滑翔奇遇记: Starlight Elevators -> Cosmic Glider!
+                x += sp_elevator_sky(x);
+                x += sp_pinwheel_gauntlet(x, false);
+                break;
+            case 15: // 闪电柠檬汽水湾: 3D Chase Turbo Highway + Rhythm Laser Gates!
+                x += sp_turbo_highway(x, true);
+                x += sp_pinwheel_gauntlet(x, true);
+                break;
+            case 16: // 冰雪薄荷甜甜圈: Rainbow Castle Grand Staircase + Turbo!
+                x += sp_sky_staircase(x, true);
+                x += sp_turbo_highway(x, true);
+                break;
+            default: // Lv.17 & 18: Rainbow Castle King Gummy-Bot Boss Parade!
+                x += sp_turbo_highway(x, true);
+                objects.push_back({NpdObjType::BossNode, x + 2.0f, 1.2f, 0.8f, 2.6f, 1.2f, 0.0f, 0.0f, false, x + 2.0f, 0.0f});
+                x += 12.0f;
+                break;
+        }
+
+        // 5. PER-LEVEL SIGNATURE SET-PIECE PLAYLISTS FOR ACTS 2, 3, 4 (Kishotenketsu Development -> Twist -> Finale!)
+        // Codes: 0=Turbo, 1=Staircase, 2=Trampoline, 3=OrbSky, 4=Pendulum, 5=Crusher, 6=Elevator, 7=ConeSlalom, 8=Pinwheel/Laser
+        static constexpr int kLevelPlaylist[18][6] = {
+            {1, 7, 6, 0, 1, 2}, // Lv.01 Candy Welcome: Sky Staircase, Slalom, Gentle Elevators, Turbo, Trampoline
+            {2, 1, 2, 0, 2, 1}, // Lv.02 Trampoline Bridge: Heavy Bounce Chains!
+            {0, 7, 0, 5, 0, 1}, // Lv.03 Biscuit Smash: Turbo-Barrier Chains!
+            {6, 3, 1, 6, 3, 0}, // Lv.04 Ferris Wheel: Elevators & Mid-Air Orbs!
+            {2, 1, 3, 2, 6, 0}, // Lv.05 Dual-Deck Skyway: Super-Trampolines & High Bridges!
+            {4, 5, 6, 4, 0, 5}, // Lv.06 Harbor Carnival: Pendulums & Rhythm Crushers!
+            {1, 0, 6, 2, 3, 0}, // Lv.07 Glider Adventure (ground bridges between glider canyons)
+            {8, 4, 0, 8, 6, 0}, // Lv.08 Pinwheel Park: Saws & Pendulums!
+            {0, 8, 3, 1, 0, 8}, // Lv.09 Bubblegum Relay: Smash + Saws + Orbs!
+            {6, 2, 1, 0, 3, 0}, // Lv.10 Upside-Down Ice (ground bridges between ceiling zones)
+            {0, 1, 4, 0, 2, 0}, // Lv.11 Mirror City: Crisp bursts between rapid gravity flips!
+            {0, 5, 6, 8, 2, 0}, // Lv.12 3D Chase Crystal Fiesta!
+            {3, 2, 3, 1, 2, 0}, // Lv.13 Starlight Orb Valley: Sky-Hopping!
+            {6, 3, 8, 0, 4, 0}, // Lv.14 Cosmic Glider Odyssey!
+            {0, 8, 0, 5, 8, 0}, // Lv.15 3D Chase Lemon-Bolt Highway: Turbo + Lasers!
+            {1, 0, 2, 3, 8, 0}, // Lv.16 Rainbow Prism Sky-Castle!
+            {0, 4, 8, 5, 0, 2}, // Lv.17 King Gummy-Bot Parade!
+            {0, 3, 8, 2, 5, 0}  // Lv.18 Grand Rainbow Crown Finale!
+        };
+
+        int boss_nodes_placed = (m.has_boss && m.id >= 17) ? 1 : 0;
+        int sp_step = 0;
+        while (x < course_len - 22.0f) {
+            if (near_portal(x)) {
+                x += 7.5f;
                 continue;
             }
-
-            in_ship_zone = (m.has_ship && x > act3_x && x < act4_x);
-            in_grav_zone = (!in_ship_zone && m.has_grav &&
-                            ((!m.has_ship && x > act3_x && x < act4_x) ||
-                             (m.has_ship && x > act4_x + beat_dx * 6.0f && x < act5_x - beat_dx * 4.0f)));
-
+            int ztype = zone_at(x);
             float r = next_r();
-            float spacing_beats = (x > act4_x) ? 2.7f : (x > act2_x ? 3.2f : 3.7f);
-            if (kids_mode) spacing_beats *= 1.15f;
-            if (m.stars >= 5) spacing_beats *= 0.90f;
-            setpiece_idx++;
+            sp_step++;
 
-            // Periodic Mint Shield, Berry Star-Magnet & Mario-Kart Rainbow Boost Pads!
-            if ((setpiece_idx % 8) == 0) {
-                objects.push_back({NpdObjType::ShieldPickup, x - beat_dx * 0.8f, pup_y, 0.85f, 0.85f, pup_y, 0.0f, 0.0f, false, x - beat_dx * 0.8f, 0.0f});
-            } else if ((setpiece_idx % 10) == 0) {
-                objects.push_back({NpdObjType::MagnetPickup, x - beat_dx * 0.8f, pup_y, 0.85f, 0.85f, pup_y, 0.0f, 0.0f, false, x - beat_dx * 0.8f, 0.0f});
-            } else if (!in_ship_zone && !in_grav_zone && (setpiece_idx % 6) == 3) {
-                objects.push_back({NpdObjType::BoostPad, x - beat_dx * 1.1f, 0.0f, 3.2f, 0.22f, 0.0f, 0.0f, 0.0f, false, x - beat_dx * 1.1f, 0.0f});
+            // Generous periodic Shield / Star-Magnet pickups so kids feel empowered!
+            if ((sp_step % 4) == 2 && ztype == 0) {
+                bool is_shield = ((sp_step % 8) == 2);
+                objects.push_back({is_shield ? NpdObjType::ShieldPickup : NpdObjType::MagnetPickup,
+                                   x - 1.5f, pup_y, 0.85f, 0.85f, pup_y, 0.0f, 0.0f, false, x - 1.5f, 0.0f});
             }
 
-            if (in_ship_zone) {
-                bool ceil_mount = (r > 0.5f);
-                float sy = ceil_mount ? 3.60f : 1.35f;
-                float amp = m.has_moving_saw ? 0.78f : 0.40f;
-                objects.push_back({NpdObjType::Saw, x, sy, 2.0f, 2.0f, sy, amp, 2.3f + m.stars * 0.14f, ceil_mount, x, r * 6.28f});
-                add_crystal_arc(x - 1.5f, ceil_mount ? 1.4f : 3.5f, ceil_mount ? 1.7f : 3.8f, 3, 1.4f);
-                if (m.has_barrier && r > 0.72f) {
-                    objects.push_back({NpdObjType::Barrier, x + beat_dx * 1.4f, 1.15f, 0.6f, 2.6f, 1.15f, 0.0f, 0.0f, false, x + beat_dx * 1.4f, 0.0f});
+            if (ztype == 1) {
+                // HANG-GLIDER SKY CANYON: Wide airy sky-slalom with crystal rings & floating pinwheels!
+                bool ceil_mount = ((sp_step & 1) == 0);
+                float sy = ceil_mount ? 3.75f : 1.25f;
+                float amp = m.has_moving_saw ? 0.72f : 0.36f;
+                objects.push_back({NpdObjType::Saw, x, sy, 2.0f, 2.0f, sy, amp, 2.2f + m.stars * 0.12f, ceil_mount, x, r * 6.28f});
+                add_crystal_arc(x - 1.5f, ceil_mount ? 1.55f : 3.45f, ceil_mount ? 1.85f : 3.95f, 4, 1.35f);
+                if (m.has_barrier && (sp_step % 3) == 0) {
+                    objects.push_back({NpdObjType::Barrier, x + 5.5f, 1.25f, 0.6f, 2.5f, 1.25f, 0.0f, 0.0f, false, x + 5.5f, 0.0f});
                 }
-            } else if (in_grav_zone) {
+                x += 11.5f * pace;
+            } else if (ztype == 2) {
+                // ANTI-GRAVITY CEILING RUN: Upside-down ice cones, sky bees & crystal arcs!
                 objects.push_back({NpdObjType::SpikeTop, x, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false, x, 0.0f});
-                add_crystal_arc(x - 1.5f, 2.8f, 1.9f, 3, 1.4f);
-                if (r > 0.62f) {
-                    objects.push_back({NpdObjType::PatrolDrone, x + beat_dx * 1.1f, 2.5f, 1.2f, 0.8f, 2.5f, kids_mode ? 0.75f : 1.0f, 2.6f, false, x + beat_dx * 1.1f, r * 6.28f});
+                add_crystal_arc(x - 1.4f, 3.0f, 2.0f, 4, 1.30f);
+                if ((sp_step & 1) == 0) {
+                    objects.push_back({NpdObjType::PatrolDrone, x + 5.6f, 2.45f, 1.2f, 0.8f, 2.45f, kids_mode ? 0.68f : 0.95f, 2.4f, false, x + 5.6f, r * 6.28f});
                 }
+                x += 11.0f * pace;
             } else {
-                if (m.has_boss && boss_nodes_placed < boss_max_hp && x > act2_x + boss_nodes_placed * (course_len * 0.11f)) {
-                    objects.push_back({NpdObjType::BossNode, x, 1.2f, 0.8f, 2.6f, 1.2f, 0.0f, 0.0f, false, x, 0.0f});
+                // Act 4 Finale Climax (last 18% of course): Always deliver a thrilling Turbo-Boost Victory Sprint!
+                if (x > course_len * 0.82f) {
+                    x += sp_turbo_highway(x, m.has_barrier);
+                    continue;
+                }
+                if (m.has_boss && boss_nodes_placed < boss_max_hp &&
+                    x > course_len * (0.18f + boss_nodes_placed * 0.11f)) {
+                    objects.push_back({NpdObjType::BoostPad, x - 3.5f, 0.0f, 3.2f, 0.22f, 0.0f, 0.0f, 0.0f, false, x - 3.5f, 0.0f});
+                    objects.push_back({NpdObjType::BossNode, x + 3.5f, 1.2f, 0.8f, 2.6f, 1.2f, 0.0f, 0.0f, false, x + 3.5f, 0.0f});
                     boss_nodes_placed++;
-                } else if (m.has_barrier && r < 0.14f) {
-                    objects.push_back({NpdObjType::Barrier, x, 0.0f, 0.6f, 2.8f, 0.0f, 0.0f, 0.0f, false, x, 0.0f});
-                    add_crystal_arc(x + 1.5f, 1.5f, 3.1f, 4, 1.2f);
-                } else if (r < 0.27f) {
-                    objects.push_back({NpdObjType::Pendulum, x, 2.2f, 1.2f, 1.2f, 5.85f, 0.65f + m.stars * 0.03f, 2.3f + m.stars * 0.18f, false, x, r * 6.28f});
-                    add_crystal_arc(x - 1.8f, 1.2f, 2.5f, 4, 1.2f);
-                } else if (r < 0.39f) {
-                    objects.push_back({NpdObjType::Crusher, x, 2.6f, 1.6f, 2.8f, 5.75f, 2.75f, m.bpm / 60.0f, false, x, (setpiece_idx & 1) ? 3.14159f : 0.0f});
-                    add_crystal_arc(x - 1.8f, 1.1f, 2.2f, 4, 1.2f);
-                } else if (r < 0.51f) {
-                    objects.push_back({NpdObjType::HoverSpike, x, 0.0f, 1.0f, 1.35f, 0.0f, 1.75f, 2.0f + m.stars * 0.15f, false, x, r * 6.28f});
-                    add_crystal_arc(x - 2.0f, 1.5f, 3.0f, 4, 1.35f);
-                } else if (r < 0.63f) {
-                    objects.push_back({NpdObjType::PatrolDrone, x, 2.60f, 1.2f, 0.8f, 2.60f, kids_mode ? 0.72f : 1.05f, 2.4f + m.stars * 0.14f, false, x, r * 6.28f});
-                    if (m.has_orb) {
-                        objects.push_back({NpdObjType::Orb, x + 0.5f, 3.65f, 1.4f, 1.4f, 3.65f, 0.0f, 0.0f, false, x + 0.5f, 0.0f});
-                    }
-                    add_crystal_arc(x - 1.5f, 1.0f, 1.4f, 3, 1.4f);
-                } else if (r < 0.75f) {
-                    objects.push_back({NpdObjType::MovingBlock, x, 1.70f, 4.8f, 0.58f, 1.70f, 0.75f, 2.0f + m.stars * 0.12f, false, x, r * 6.28f});
-                    add_crystal_arc(x + 0.6f, 2.6f, 3.6f, 4, 1.15f);
-                    x += 4.2f;
-                } else if (r < 0.86f) {
-                    NpdObjType ptype = (m.has_slam_pad && r > 0.80f) ? NpdObjType::SuperPad : NpdObjType::Pad;
-                    objects.push_back({ptype, x, 0.0f, 1.5f, 0.35f, 0.0f, 0.0f, 0.0f, false, x, 0.0f});
-                    objects.push_back({NpdObjType::Spike, x + 3.0f, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false, x + 3.0f, 0.0f});
-                    objects.push_back({NpdObjType::Spike, x + 4.35f, 0.0f, 1.0f, 1.35f, 0.0f, 0.0f, 0.0f, false, x + 4.35f, 0.0f});
-                    add_crystal_arc(x + 1.4f, 2.4f, 3.9f, 5, 1.25f);
-                    x += beat_dx * 1.4f;
-                } else if (m.has_laser_gate && r > 0.93f) {
-                    objects.push_back({NpdObjType::LaserGate, x, 0.0f, 0.6f, 2.8f, 0.0f, 0.0f, m.bpm / 60.0f, false, x, 0.0f});
-                } else {
-                    float h = (m.id == 1 && x < act2_x) ? 1.45f : 2.00f;
-                    objects.push_back({NpdObjType::Block, x, 0.0f, 4.8f, h, 0.0f, 0.0f, 0.0f, false, x, 0.0f});
-                    add_crystal_arc(x + 0.6f, h + 0.80f, h + 1.55f, 4, 1.1f);
-                    x += 4.2f;
+                    x += 13.5f * pace;
+                    continue;
+                }
+                int code = kLevelPlaylist[std::clamp(m.id - 1, 0, 17)][sp_step % 6];
+                switch (code) {
+                    case 0: x += sp_turbo_highway(x, m.has_barrier); break;
+                    case 1: x += sp_sky_staircase(x, (sp_step % 3) == 0); break;
+                    case 2: x += sp_trampoline_chain(x, m.has_slam_pad); break;
+                    case 3: x += sp_orb_skyline(x); break;
+                    case 4: x += sp_pendulum_parade(x); break;
+                    case 5: x += sp_crusher_wave(x); break;
+                    case 6: x += sp_elevator_sky(x); break;
+                    case 7: x += sp_cone_slalom(x); break;
+                    default: x += sp_pinwheel_gauntlet(x, m.has_laser_gate); break;
                 }
             }
-            x += beat_dx * spacing_beats;
         }
     }
 
@@ -1303,51 +1495,62 @@ public:
         const Vec4f berry_em   = {0.96f * bp_glow, 0.44f, 1.35f * bp_glow, 2.0f};
         const Vec4f orange_em  = {1.30f, 0.66f, 0.24f, 2.0f};
 
-        // Biome accent bumper color (varies cheerfully across the 6 chapters!)
+        // Biome accent bumper, arch & road deck colors (6 completely distinct Nintendo worlds!)
         Vec4f rail_col = coral_col;
         Vec4f arch_col = sky_col;
-        if (m.biome == 1)      { rail_col = mango_col; arch_col = peach_col; }
-        else if (m.biome == 2) { rail_col = berry_col; arch_col = coral_col; }
-        else if (m.biome == 3) { rail_col = mint_col;  arch_col = sky_col; }
-        else if (m.biome == 4) { rail_col = coral_col; arch_col = berry_col; }
-        else if (m.biome == 5) { rail_col = mango_col; arch_col = berry_col; }
+        Vec4f deck_col = {0.99f, 0.96f, 0.93f, 0.16f}; // Ch.1 Vanilla-Cream Candy Skyway
+        if (m.biome == 1)      { rail_col = mango_col; arch_col = peach_col; deck_col = {0.98f, 0.85f, 0.64f, 0.22f}; } // Ch.2 Wooden Pier Boardwalk
+        else if (m.biome == 2) { rail_col = berry_col; arch_col = sakura_town; deck_col = {0.99f, 0.90f, 0.97f, 0.16f}; } // Ch.3 Cotton-Candy Cloud Bridge
+        else if (m.biome == 3) { rail_col = mint_col;  arch_col = sky_col;   deck_col = {0.82f, 0.99f, 0.96f, 0.10f}; } // Ch.4 Glacial Mint-Ice Crystal Road
+        else if (m.biome == 4) { rail_col = coral_col; arch_col = berry_col; deck_col = {0.46f, 0.38f, 0.78f, 0.14f}; } // Ch.5 Starlight Galaxy Glass Highway
+        else if (m.biome == 5) { rail_col = mango_col; arch_col = berry_col; deck_col = {0.99f, 0.98f, 0.95f, 0.10f}; } // Ch.6 7-Color Rainbow Prism Road
 
-        // 1. Glossy Warm Vanilla-Cream Checkerboard Candy Skyway Deck + Rounded Strawberry/Mango Bumper Rails!
+        // 1. Biome-Specific 3D Skyway Deck + Rounded Bumper Rails!
         mesh3d::push_obox(op_v, op_i, {px + 18.0f, -0.26f, 0.0f}, {56.0f, 0.26f, 3.20f}, {0,0,0},
-                          {0.99f, 0.96f, 0.93f, 0.16f}, {0,0,0, 0.0f});
-        // Chunky rounded candy-colored side bumper rails + sky-blue under-bridge fascia
+                          deck_col, {0,0,0, 0.0f});
+        // Chunky rounded candy-colored side bumper rails + biome under-bridge fascia
         mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f, -0.02f,  2.76f}, {56.0f, 0.22f, 0.34f}, 0.09f, {0,0,0}, rail_col, toon_mat);
         mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f, -0.02f, -2.76f}, {56.0f, 0.22f, 0.34f}, 0.09f, {0,0,0}, rail_col, toon_mat);
         mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f,  0.14f,  2.46f}, {56.0f, 0.06f + beat_pulse * 0.015f, 0.10f}, 0.025f, {0,0,0}, mango_col, gold_em);
         mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f,  0.14f, -2.46f}, {56.0f, 0.06f + beat_pulse * 0.015f, 0.10f}, 0.025f, {0,0,0}, mango_col, gold_em);
-        mesh3d::push_obox(op_v, op_i, {px + 18.0f, -0.82f, 0.0f}, {56.0f, 0.32f, 2.15f}, {0,0,0}, sky_col, toon_mat);
-        // Cheerful Mario-Kart striped racing curbs & mint-candy road tiles pulsing on every beat!
+        mesh3d::push_obox(op_v, op_i, {px + 18.0f, -0.82f, 0.0f}, {56.0f, 0.32f, 2.15f}, {0,0,0}, arch_col, toon_mat);
+        // Cheerful Mario-Kart striped racing curbs & center road tiles pulsing on every beat!
         float coil0 = std::floor(px / 4.0f) * 4.0f;
         for (float kx = coil0 - 12.0f; kx <= coil0 + 52.0f; kx += 4.0f) {
             int ci = std::abs(static_cast<int>(std::round(kx / 4.0f)));
             Vec4f curb_c = (ci & 1) ? snow_col : rail_col;
             mesh3d::push_beveled_box(op_v, op_i, {kx, 0.06f,  2.42f}, {1.85f, 0.06f, 0.22f}, 0.025f, {0,0,0}, curb_c, toon_mat);
             mesh3d::push_beveled_box(op_v, op_i, {kx, 0.06f, -2.42f}, {1.85f, 0.06f, 0.22f}, 0.025f, {0,0,0}, curb_c, toon_mat);
-            mesh3d::push_beveled_box(op_v, op_i, {kx, 0.02f, 0.0f}, {0.58f, 0.03f, 0.68f}, 0.02f, {0,0,0}, sky_col, toon_mat);
-            mesh3d::push_beveled_box(op_v, op_i, {kx, 0.055f, 0.0f}, {0.22f, 0.015f, 0.42f}, 0.01f, {0,0,0}, mint_col, mint_em);
+            mesh3d::push_beveled_box(op_v, op_i, {kx, 0.02f, 0.0f}, {0.58f, 0.03f, 0.68f}, 0.02f, {0,0,0}, arch_col, toon_mat);
+            mesh3d::push_beveled_box(op_v, op_i, {kx, 0.055f, 0.0f}, {0.22f, 0.015f, 0.42f}, 0.01f, {0,0,0}, (m.biome == 5) ? mango_col : mint_col, (m.biome == 5) ? gold_em : mint_em);
         }
 
-        // 2. Playful Candy Balloon Arches + Spinning Pinwheels + 3D Fluffy Cloud Islands + Pastel Toy-Town!
+        // 2. Biome-Themed Overhead Track Arches (Candy Balloons / Pier Lanterns / Cloud Rings / Ice Crystals / Starlight / Royal Crowns!)
         float arch0 = std::floor(px / 15.0f) * 15.0f;
         for (float ax = arch0 - 15.0f; ax <= arch0 + 60.0f; ax += 15.0f) {
-            // Chunky pastel viaduct bridge piers
             mesh3d::push_cylinder(op_v, op_i, {ax, -9.5f, -2.1f}, 0.46f, 0.46f, 8.8f, {0,0,0}, 10, cream_col, toon_mat);
             mesh3d::push_cylinder(op_v, op_i, {ax, -9.5f,  2.1f}, 0.46f, 0.46f, 8.8f, {0,0,0}, 10, cream_col, toon_mat);
-            // Smooth candy-colored rounded arch posts + sunny-yellow accent collars
             mesh3d::push_cylinder(op_v, op_i, {ax, 3.05f, -3.15f}, 0.26f, 0.26f, 3.10f, {0,0,0}, 12, arch_col, toon_mat);
             mesh3d::push_cylinder(op_v, op_i, {ax, 3.05f,  3.15f}, 0.26f, 0.26f, 3.10f, {0,0,0}, 12, arch_col, toon_mat);
             mesh3d::push_torus(op_v, op_i, {ax, 1.55f, -3.15f}, 0.30f, 0.07f, {0,0,0}, 14, 6, mango_col, toon_mat);
             mesh3d::push_torus(op_v, op_i, {ax, 1.55f,  3.15f}, 0.30f, 0.07f, {0,0,0}, 14, 6, mango_col, toon_mat);
-            // Rounded overhead candy crossbar + cute bouncing balloon spheres at corners!
             mesh3d::push_beveled_box(op_v, op_i, {ax, 6.18f, 0.0f}, {0.34f, 0.28f, 3.55f}, 0.12f, {0,0,0}, cream_col, toon_mat);
             float pop_r = 0.42f + beat_pulse * 0.08f;
-            mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.45f, -3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 12, 7, coral_col, toon_mat);
-            mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.45f,  3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 12, 7, mango_col, toon_mat);
+            if (m.biome == 3) {
+                // Crystal Ice Arch Toppers
+                static constexpr float ic_r[3] = {0.01f, 0.36f, 0.01f};
+                static constexpr float ic_y[3] = {-0.52f, 0.0f, 0.52f};
+                mesh3d::push_lathe(op_v, op_i, {ax, 6.55f, -3.15f}, ic_r, ic_y, 3, {0, elapsed * 1.4f, 0}, 6, mint_col, mint_em, true);
+                mesh3d::push_lathe(op_v, op_i, {ax, 6.55f,  3.15f}, ic_r, ic_y, 3, {0, -elapsed * 1.4f, 0}, 6, sky_col, sky_em, true);
+            } else if (m.biome == 5) {
+                // Royal Rainbow Crown Arch Toppers
+                mesh3d::push_torus(op_v, op_i, {ax, 6.65f, 0.0f}, 0.52f, 0.12f, {0, elapsed * 1.2f, 0}, 16, 6, mango_col, gold_em);
+                mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.55f, -3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 10, 6, mango_col, gold_em);
+                mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.55f,  3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 10, 6, coral_col, coral_em);
+            } else {
+                mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.45f, -3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 12, 7, coral_col, (m.biome == 4) ? coral_em : toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.45f,  3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 12, 7, mango_col, (m.biome == 1 || m.biome == 4) ? gold_em : toon_mat);
+            }
         }
 
         // 2.5 Festive Mario-Kart Checkered Finish Line Arch right at x = course_len!
@@ -1369,24 +1572,127 @@ public:
             }
         }
 
-        // Background Pastel Toy-Town Macaron Towers (5 harmonious Sanrio/Kirby pastels, ZERO olive-yellow!) + 3D Fluffy Cloud Puffs!
+        // === 2.8 SIX COMPLETELY DISTINCT 3D BIOME WORLDS (Zero Copy-Paste Scenery Across Chapters!) ===
         const Vec4f town_cols[5] = {sakura_town, sky_col, mint_col, berry_col, peach_col};
-        float city0 = std::floor(px / 9.0f) * 9.0f;
-        for (float cx = city0 - 18.0f; cx <= city0 + 72.0f; cx += 9.0f) {
-            int idx = std::abs(static_cast<int>(std::round(cx / 9.0f)));
-            float top_y = (4.8f + 5.8f * std::fabs(std::sin(idx * 1.43f + 0.6f))) * (0.94f + beat_pulse * 0.08f);
-            float bot_y = -18.0f;
-            float hh = (top_y - bot_y) * 0.5f;
-            float zpos = -16.5f - static_cast<float>(idx % 3) * 3.8f;
-            float w = 1.85f + static_cast<float>(idx % 2) * 0.45f;
-            Vec4f bcol = town_cols[idx % 5];
-            mesh3d::push_obox(op_v, op_i, {cx, bot_y + hh, zpos}, {w, hh, w}, {0,0,0}, bcol, town_mat);
-            mesh3d::push_ellipsoid(op_v, op_i, {cx, top_y, zpos}, {w * 1.04f, 1.15f, w * 1.04f}, {0,0,0}, 14, 7, cream_col, town_mat);
-            mesh3d::push_ellipsoid(op_v, op_i, {cx, top_y + 1.45f, zpos}, {0.42f, 0.42f, 0.42f}, {0,0,0}, 10, 6,
-                                   town_cols[(idx + 2) % 5], town_mat);
+        const Vec4f leaf_col = {0.26f, 0.86f, 0.54f, 0.18f};
+        const Vec4f trunk_col = {0.92f, 0.66f, 0.42f, 0.22f};
+        float city0 = std::floor(px / 10.0f) * 10.0f;
+        for (float cx = city0 - 20.0f; cx <= city0 + 70.0f; cx += 10.0f) {
+            int idx = std::abs(static_cast<int>(std::round(cx / 10.0f)));
+            float zpos = -15.5f - static_cast<float>(idx % 3) * 3.8f;
 
-            if ((idx % 2) == 0) {
-                float cl_x = cx + 3.8f;
+            if (m.biome == 0) {
+                // CH.1 CANDY KINGDOM: Alternating Pastel Macaron Towers & GIANT 3D SWIRL LOLLIPOPS!
+                if ((idx % 3) == 1) {
+                    // Giant 3D Candy Lollipop with cream stick & swirl ring!
+                    float lol_y = 6.2f + static_cast<float>(idx % 2) * 2.2f;
+                    Vec4f lcol = town_cols[(idx + 1) % 5];
+                    mesh3d::push_cylinder(op_v, op_i, {cx, lol_y * 0.5f - 5.0f, zpos}, 0.24f, 0.24f, lol_y * 0.5f + 5.0f, {0,0,0}, 10, snow_col, town_mat);
+                    mesh3d::push_cylinder(op_v, op_i, {cx, lol_y, zpos}, 2.15f, 2.15f, 0.42f, {1.5708f, 0, elapsed * 0.6f}, 20, lcol, town_mat);
+                    mesh3d::push_torus(op_v, op_i, {cx, lol_y, zpos + 0.40f}, 1.35f, 0.16f, {1.5708f, 0, 0}, 20, 6, snow_col, town_mat);
+                    mesh3d::push_torus(op_v, op_i, {cx, lol_y, zpos + 0.42f}, 0.62f, 0.14f, {1.5708f, 0, 0}, 16, 6, mango_col, town_mat);
+                } else {
+                    float top_y = (4.8f + 5.4f * std::fabs(std::sin(idx * 1.43f + 0.6f))) * (0.94f + beat_pulse * 0.08f);
+                    float bot_y = -18.0f;
+                    float hh = (top_y - bot_y) * 0.5f;
+                    float w = 1.85f + static_cast<float>(idx % 2) * 0.45f;
+                    Vec4f bcol = town_cols[idx % 5];
+                    mesh3d::push_obox(op_v, op_i, {cx, bot_y + hh, zpos}, {w, hh, w}, {0,0,0}, bcol, town_mat);
+                    mesh3d::push_ellipsoid(op_v, op_i, {cx, top_y, zpos}, {w * 1.04f, 1.15f, w * 1.04f}, {0,0,0}, 14, 7, cream_col, town_mat);
+                    mesh3d::push_ellipsoid(op_v, op_i, {cx, top_y + 1.45f, zpos}, {0.42f, 0.42f, 0.42f}, {0,0,0}, 10, 6, coral_col, town_mat);
+                }
+            } else if (m.biome == 1) {
+                // CH.2 SUNSET HARBOR CARNIVAL: GIANT SPINNING 3D FERRIS WHEELS + TROPICAL PALM TREES!
+                if ((idx % 3) == 0) {
+                    // Giant Live-Rotating 3D Ferris Wheel with 8 Colorful Hanging Gondolas!
+                    float fy = 6.8f;
+                    float fr = 5.2f;
+                    float fz = -20.0f;
+                    mesh3d::push_cylinder(op_v, op_i, {cx - 2.2f, fy * 0.5f - 4.0f, fz - 0.5f}, 0.28f, 0.22f, 6.2f, {0, 0, -0.34f}, 8, cream_col, town_mat);
+                    mesh3d::push_cylinder(op_v, op_i, {cx + 2.2f, fy * 0.5f - 4.0f, fz - 0.5f}, 0.28f, 0.22f, 6.2f, {0, 0,  0.34f}, 8, cream_col, town_mat);
+                    mesh3d::push_torus(op_v, op_i, {cx, fy, fz}, fr, 0.24f, {1.5708f, 0, 0}, 28, 8, mango_col, gold_em);
+                    mesh3d::push_torus(op_v, op_i, {cx, fy, fz}, fr * 0.62f, 0.14f, {1.5708f, 0, 0}, 24, 6, cream_col, town_mat);
+                    mesh3d::push_ellipsoid(op_v, op_i, {cx, fy, fz}, {0.75f, 0.75f, 0.55f}, {0,0,0}, 10, 6, coral_col, coral_em);
+                    for (int g = 0; g < 8; ++g) {
+                        float ga = static_cast<float>(g) * (6.28318f / 8.0f) + elapsed * 0.45f;
+                        float gx = cx + std::cos(ga) * fr;
+                        float gy = fy + std::sin(ga) * fr;
+                        mesh3d::push_cylinder(op_v, op_i, {cx + std::cos(ga) * fr * 0.5f, fy + std::sin(ga) * fr * 0.5f, fz},
+                                              0.08f, 0.08f, fr * 0.5f, {0, 0, ga - 1.5708f}, 6, snow_col, town_mat);
+                        mesh3d::push_beveled_box(op_v, op_i, {gx, gy - 0.55f, fz + 0.35f}, {0.58f, 0.55f, 0.48f}, 0.16f, {0,0,0}, town_cols[g % 5], town_mat);
+                    }
+                } else {
+                    // Lush 3D Tropical Palm Tree + Striped Beach Umbrella!
+                    float ty = 5.4f + static_cast<float>(idx % 2) * 1.8f;
+                    mesh3d::push_cylinder(op_v, op_i, {cx, ty * 0.5f - 4.5f, zpos}, 0.52f, 0.32f, ty * 0.5f + 4.5f, {0, 0, (idx & 1) ? 0.12f : -0.12f}, 10, trunk_col, town_mat);
+                    for (int f = 0; f < 5; ++f) {
+                        float fa = static_cast<float>(f) * (6.28318f / 5.0f) + elapsed * 0.25f;
+                        mesh3d::push_ellipsoid(op_v, op_i, {cx + std::cos(fa) * 1.65f, ty + 0.25f, zpos + std::sin(fa) * 1.35f},
+                                               {1.85f, 0.42f, 0.72f}, {0, -fa, -0.35f}, 10, 6, leaf_col, town_mat);
+                    }
+                    mesh3d::push_ellipsoid(op_v, op_i, {cx + 0.3f, ty - 0.2f, zpos + 0.3f}, {0.35f, 0.35f, 0.35f}, {0,0,0}, 8, 5, mango_col, town_mat);
+                }
+            } else if (m.biome == 2) {
+                // CH.3 CLOUDTOP BALLOON PARK: FLOATING 3D HOT-AIR BALLOONS + GIANT SPINNING PINWHEELS!
+                if ((idx & 1) == 0) {
+                    // Graceful Bobbing 3D Hot-Air Balloon with Wicker Basket!
+                    float by = 6.2f + static_cast<float>(idx % 3) * 1.9f + std::sin(elapsed * 1.3f + idx) * 0.85f;
+                    Vec4f bal_c = town_cols[idx % 5];
+                    mesh3d::push_ellipsoid(op_v, op_i, {cx, by, zpos}, {2.25f, 2.75f, 2.25f}, {0, elapsed * 0.3f, 0}, 16, 10, bal_c, town_mat);
+                    mesh3d::push_torus(op_v, op_i, {cx, by, zpos}, 2.28f, 0.26f, {0,0,0}, 20, 6, snow_col, town_mat);
+                    mesh3d::push_cylinder(op_v, op_i, {cx, by - 3.05f, zpos}, 0.10f, 0.10f, 0.75f, {0,0,0}, 6, cream_col, town_mat);
+                    mesh3d::push_beveled_box(op_v, op_i, {cx, by - 3.85f, zpos}, {0.68f, 0.52f, 0.68f}, 0.12f, {0,0,0}, peach_col, town_mat);
+                } else {
+                    // Giant Live-Spinning 4-Blade Candy Pinwheel!
+                    float py_w = 5.8f + static_cast<float>(idx % 2) * 2.0f;
+                    mesh3d::push_cylinder(op_v, op_i, {cx, py_w * 0.5f - 5.0f, zpos}, 0.24f, 0.24f, py_w * 0.5f + 5.0f, {0,0,0}, 8, cream_col, town_mat);
+                    for (int b = 0; b < 4; ++b) {
+                        float ba = static_cast<float>(b) * 1.5708f + elapsed * 1.65f;
+                        mesh3d::push_beveled_box(op_v, op_i, {cx + std::cos(ba) * 1.45f, py_w + std::sin(ba) * 1.45f, zpos + 0.35f},
+                                                 {1.35f, 0.55f, 0.14f}, 0.10f, {0, 0, ba + 0.22f}, town_cols[b], town_mat);
+                    }
+                    mesh3d::push_ellipsoid(op_v, op_i, {cx, py_w, zpos + 0.45f}, {0.48f, 0.48f, 0.36f}, {0,0,0}, 10, 6, mango_col, gold_em);
+                }
+            } else if (m.biome == 3) {
+                // CH.4 MINT CRYSTAL LAGOON: FACETED 3D GLOWING ICE-CRYSTAL SPIRES + RISING SODA BUBBLES!
+                float ch = 6.5f + static_cast<float>(idx % 3) * 2.6f;
+                static constexpr float sp_r[4] = {1.55f, 1.38f, 0.62f, 0.02f};
+                float sp_y[4] = {-8.0f, ch * 0.35f, ch * 0.78f, ch};
+                Vec4f ccol = (idx & 1) ? mint_col : sky_col;
+                Vec4f cem  = (idx & 1) ? mint_em  : sky_em;
+                mesh3d::push_lathe(op_v, op_i, {cx, 0.0f, zpos}, sp_r, sp_y, 4, {0, static_cast<float>(idx) * 0.7f, (idx & 1) ? 0.14f : -0.14f}, 6, ccol, cem, true);
+                // Companion mini crystal + rising pastel soda bubbles!
+                float bub_y = std::fmod(elapsed * 2.2f + idx * 3.1f, 11.0f);
+                mesh3d::push_ellipsoid(op_v, op_i, {cx + 2.8f, bub_y, zpos + 3.0f}, {0.65f, 0.65f, 0.65f}, {0,0,0}, 12, 8, snow_col, sky_em);
+                mesh3d::push_ellipsoid(op_v, op_i, {cx - 2.2f, std::fmod(bub_y + 4.5f, 11.0f), zpos + 2.5f}, {0.42f, 0.42f, 0.42f}, {0,0,0}, 10, 6, mint_col, mint_em);
+            } else if (m.biome == 4) {
+                // CH.5 STARLIGHT GALAXY: 3D RINGED SATURN CANDY PLANETS + GLOWING STAR PILLARS!
+                if ((idx & 1) == 0) {
+                    float py_p = 6.2f + static_cast<float>(idx % 3) * 1.8f + std::sin(elapsed * 0.9f + idx) * 0.5f;
+                    Vec4f pcol = town_cols[idx % 5];
+                    mesh3d::push_ellipsoid(op_v, op_i, {cx, py_p, zpos - 2.0f}, {2.15f, 2.15f, 2.15f}, {0, elapsed * 0.4f, 0}, 18, 10, pcol, town_mat);
+                    mesh3d::push_torus(op_v, op_i, {cx, py_p, zpos - 2.0f}, 3.45f, 0.24f, {0.48f, elapsed * 0.35f, 0.32f}, 26, 6, mango_col, gold_em);
+                } else {
+                    // Glowing Starlight Obelisk with Hovering Golden Star!
+                    float sy = 5.5f + static_cast<float>(idx % 2) * 2.4f;
+                    mesh3d::push_cylinder(op_v, op_i, {cx, sy * 0.5f - 6.0f, zpos}, 0.95f, 0.42f, sy * 0.5f + 6.0f, {0,0,0}, 6, berry_col, town_mat);
+                    static constexpr float st_r[3] = {0.02f, 0.95f, 0.02f};
+                    static constexpr float st_y[3] = {-1.15f, 0.0f, 1.15f};
+                    mesh3d::push_lathe(op_v, op_i, {cx, sy + 1.4f + std::sin(elapsed * 2.5f + idx) * 0.35f, zpos}, st_r, st_y, 3, {0, elapsed * 1.8f, 0}, 5, mango_col, gold_em, true);
+                }
+            } else {
+                // CH.6 RAINBOW CROWN CASTLE: FAIRY-TALE 3D CANDY CASTLE TURRETS + GOLDEN CROWN ISLANDS!
+                float cy_t = 5.8f + static_cast<float>(idx % 3) * 2.2f;
+                mesh3d::push_cylinder(op_v, op_i, {cx, cy_t * 0.5f - 7.0f, zpos}, 1.55f, 1.45f, cy_t * 0.5f + 7.0f, {0,0,0}, 12, cream_col, town_mat);
+                mesh3d::push_torus(op_v, op_i, {cx, cy_t, zpos}, 1.68f, 0.24f, {0,0,0}, 16, 6, mango_col, gold_em);
+                // Tall Fairy-Tale Pointed Castle Spire + Golden Star Finial!
+                mesh3d::push_cylinder(op_v, op_i, {cx, cy_t + 2.15f, zpos}, 1.72f, 0.06f, 2.15f, {0,0,0}, 12, (idx & 1) ? coral_col : berry_col, town_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {cx, cy_t + 4.55f, zpos}, {0.48f, 0.48f, 0.48f}, {0,0,0}, 10, 6, mango_col, gold_em);
+            }
+
+            // Soft 3D Fluffy Cloud Puffs floating across daytime biomes (Ch.1, 3, 6)
+            if ((m.biome == 0 || m.biome == 2 || m.biome == 5) && (idx % 2) == 0) {
+                float cl_x = cx + 4.2f;
                 float cl_y = 6.2f + static_cast<float>(idx % 3) * 1.6f + std::sin(elapsed * 1.2f + idx) * 0.35f;
                 float cl_z = -11.5f - static_cast<float>(idx % 2) * 3.0f;
                 mesh3d::push_ellipsoid(op_v, op_i, {cl_x,        cl_y,        cl_z}, {1.35f, 0.85f, 0.90f}, {0,0,0}, 12, 7, snow_col, town_mat);

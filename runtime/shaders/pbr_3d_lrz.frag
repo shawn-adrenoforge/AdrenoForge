@@ -142,16 +142,60 @@ void main() {
         float shadow = sample_shadow_pcf(inWorldPos, N, Ldir);
         float boostI = clamp(uScene.themeParams.w, 0.0, 1.0);
 
-        // Clean glossy vanilla-cream & soft sky-lavender candy track pattern (warm & joyful!)
+        float biome = uScene.themeParams.y;
+        // Distinct biome road deck materials (matType < 0.5): Candy Tiles / Wooden Pier / Cloud Stripes / Mint Ice / Starlight / Rainbow Road!
         if (matType < 0.5) {
-            vec2 tile = floor(inWorldPos.xz * 0.55);
-            float chk = mod(tile.x + tile.y, 2.0);
-            vec2 fuv = fract(inWorldPos.xz * 0.55);
-            float seam = smoothstep(0.028, 0.058, min(min(fuv.x, 1.0 - fuv.x), min(fuv.y, 1.0 - fuv.y)));
-            vec3 tileA = albedo;
-            vec3 tileB = albedo * vec3(0.93, 0.95, 1.04);
-            vec3 seamCol = albedo * vec3(0.88, 0.89, 0.97);
-            albedo = mix(seamCol, mix(tileA, tileB, chk), seam);
+            if (biome > 0.5 && biome < 1.5) {
+                // Ch.2 Sunset Harbor: Warm sunlit wooden boardwalk planks!
+                float plank = fract(inWorldPos.x * 1.15);
+                float gap = smoothstep(0.03, 0.08, plank) * smoothstep(0.98, 0.93, plank);
+                float grain = 0.94 + 0.06 * sin(inWorldPos.z * 7.5 + floor(inWorldPos.x * 1.15) * 2.1);
+                albedo = mix(albedo * vec3(0.80, 0.68, 0.56), albedo * grain, gap);
+            } else if (biome >= 1.5 && biome < 2.5) {
+                // Ch.3 Cloudtop Balloon Park: Soft pastel cotton-candy diagonal candy stripes!
+                float stripe = sin((inWorldPos.x * 0.75 + inWorldPos.z * 0.95) * 2.2);
+                vec3 sA = albedo;
+                vec3 sB = mix(albedo, vec3(0.88, 0.80, 1.00), 0.42);
+                albedo = mix(sA, sB, smoothstep(-0.15, 0.15, stripe));
+            } else if (biome >= 2.5 && biome < 3.5) {
+                // Ch.4 Mint Crystal Lagoon: Sparkling glacial ice-tile mosaic!
+                vec2 tile = floor(inWorldPos.xz * 0.65);
+                float chk = mod(tile.x + tile.y, 2.0);
+                vec2 fuv = fract(inWorldPos.xz * 0.65);
+                float seam = smoothstep(0.03, 0.07, min(min(fuv.x, 1.0 - fuv.x), min(fuv.y, 1.0 - fuv.y)));
+                vec3 iceA = albedo;
+                vec3 iceB = albedo * vec3(0.86, 0.98, 1.04);
+                albedo = mix(vec3(0.96, 1.00, 1.00), mix(iceA, iceB, chk), seam);
+                em += vec3(0.10, 0.32, 0.36) * (1.0 - seam);
+            } else if (biome >= 3.5 && biome < 4.5) {
+                // Ch.5 Starlight Galaxy: Twilight berry-lavender glass road with twinkling gold stars!
+                vec2 sc = floor(inWorldPos.xz * 0.85);
+                vec2 sf = fract(inWorldPos.xz * 0.85) - 0.5;
+                float sh = fract(sin(dot(sc, vec2(127.1, 311.7))) * 43758.5453);
+                float dotStar = smoothstep(0.22, 0.04, length(sf)) * step(0.68, sh);
+                float lane = smoothstep(0.90, 0.99, abs(sin(inWorldPos.z * 1.45)));
+                albedo = mix(albedo, vec3(0.66, 0.54, 0.96), lane * 0.45);
+                em += vec3(1.00, 0.90, 0.45) * dotStar * 0.85 + vec3(0.95, 0.52, 0.88) * lane * 0.28;
+            } else if (biome >= 4.5) {
+                // Ch.6 Rainbow Crown Castle: TRUE MARIO-KART 7-COLOR RAINBOW PRISM ROAD!
+                float u_z = clamp((inWorldPos.z + 2.6) / 5.2, 0.0, 1.0);
+                float wave = fract(u_z * 1.05 + inWorldPos.x * 0.035 - time * 0.18);
+                vec3 prism = 0.66 + 0.34 * cos(6.28318 * (wave + vec3(0.00, 0.33, 0.67)));
+                vec2 fuv = fract(inWorldPos.xz * 0.55);
+                float grid = smoothstep(0.03, 0.06, min(min(fuv.x, 1.0 - fuv.x), min(fuv.y, 1.0 - fuv.y)));
+                albedo = mix(vec3(1.00, 0.98, 0.90), prism, grid);
+                em += prism * 0.34;
+            } else {
+                // Ch.1 Candy Kingdom: Glossy vanilla-cream & soft sky-lavender checkerboard!
+                vec2 tile = floor(inWorldPos.xz * 0.55);
+                float chk = mod(tile.x + tile.y, 2.0);
+                vec2 fuv = fract(inWorldPos.xz * 0.55);
+                float seam = smoothstep(0.028, 0.058, min(min(fuv.x, 1.0 - fuv.x), min(fuv.y, 1.0 - fuv.y)));
+                vec3 tileA = albedo;
+                vec3 tileB = albedo * vec3(0.93, 0.95, 1.04);
+                vec3 seamCol = albedo * vec3(0.88, 0.89, 0.97);
+                albedo = mix(seamCol, mix(tileA, tileB, chk), seam);
+            }
             // High-speed Mario-Kart sakura-pink & sunny-gold glowing road speed-streaks during Turbo Boost!
             if (boostI > 0.02) {
                 float laneLine = smoothstep(0.86, 0.99, abs(sin(inWorldPos.z * 3.8)));
@@ -159,7 +203,7 @@ void main() {
                 vec3 streakCol = mix(vec3(1.00, 0.52, 0.82), vec3(1.00, 0.90, 0.36), 0.5 + 0.5 * sin(inWorldPos.z * 2.2 + time * 12.0));
                 em += streakCol * laneLine * dashWave * boostI * 1.25;
             }
-        } else if (matType > 3.5 && inWorldPos.z < -12.0 && length(em) < 0.05) {
+        } else if (matType > 3.5 && inWorldPos.z < -12.0 && length(em) < 0.05 && biome < 0.5) {
             // Cozy storybook macaron toy-town building rounded windows (butter-cream & pearl-rose!)
             vec2 wuv = fract(vec2(inWorldPos.x * 0.85, inWorldPos.y * 0.72));
             vec2 wid = floor(vec2(inWorldPos.x * 0.85, inWorldPos.y * 0.72));

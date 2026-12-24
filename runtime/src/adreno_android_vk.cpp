@@ -1659,13 +1659,23 @@ struct ZeroCopyConsoleEngine {
                 // Activate Nintendo Candy-Toon 3-Band Cel-Shading & Sunny Cumulus Sky + GPU Boost Overdrive!
                 float bp_t = std::exp(-npd.current_beat_phase() * 5.8f);
                 float b_int = npd.boost_intensity();
+                int b_idx = npd.current_meta().biome;
                 ubo.themeParams[0] = 3.0f;
-                ubo.themeParams[1] = static_cast<float>(npd.current_meta().biome);
+                ubo.themeParams[1] = static_cast<float>(b_idx);
                 ubo.themeParams[2] = bp_t;
                 ubo.themeParams[3] = b_int;
-                ubo.fogColorAndDensity[0] = 0.72f;
-                ubo.fogColorAndDensity[1] = 0.91f;
-                ubo.fogColorAndDensity[2] = 1.00f;
+                static constexpr float kBiomeFog[6][3] = {
+                    {0.76f, 0.92f, 1.00f}, // 0: Candy Kingdom sunny sky
+                    {1.00f, 0.84f, 0.74f}, // 1: Sunset Harbor golden peach
+                    {0.96f, 0.84f, 0.98f}, // 2: Cloudtop cotton-candy pink
+                    {0.76f, 0.98f, 0.94f}, // 3: Mint Crystal glacier mist
+                    {0.62f, 0.50f, 0.90f}, // 4: Starlight Galaxy twilight lavender
+                    {0.92f, 0.90f, 1.00f}  // 5: Rainbow Castle pearlescent sky
+                };
+                int bi = std::clamp(b_idx, 0, 5);
+                ubo.fogColorAndDensity[0] = kBiomeFog[bi][0];
+                ubo.fogColorAndDensity[1] = kBiomeFog[bi][1];
+                ubo.fogColorAndDensity[2] = kBiomeFog[bi][2];
                 ubo.fogColorAndDensity[3] = 0.012f;
 
                 // Dynamic moving 64x64 tiled 3D point lights tracking hero core, gantries, moving hazards, rewards & Boss!
