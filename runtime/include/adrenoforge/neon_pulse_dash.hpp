@@ -97,6 +97,7 @@ struct NpdObject {
     float base_x = 0.0f;
     float phase = 0.0f;
     bool smashed = false; // Physically shattered into flying 3D shards during Turbo Boost!
+    float prev_y = 0.0f;  // Previous physics step Y for swept AABB & smooth elevator riding
 };
 
 struct NpdSmashChunk {
@@ -600,11 +601,11 @@ public:
 
         // SP 6: Gliding Maglev Elevator Sky-Bridge — Vertical Moving Platforms + Hover Bee!
         auto sp_elevator_sky = [&](float sx) -> float {
-            objects.push_back({NpdObjType::MovingBlock, sx, 1.50f, 4.8f, 0.58f, 1.50f, 0.68f, 2.0f + m.stars * 0.10f, false, sx, 0.0f});
-            add_crystal_arc(sx + 0.7f, 2.65f, 3.45f, 4, 1.10f);
+            objects.push_back({NpdObjType::MovingBlock, sx, 1.88f, 4.8f, 0.58f, 1.88f, 0.50f, 2.0f + m.stars * 0.10f, false, sx, 0.0f});
+            add_crystal_arc(sx + 0.7f, 2.95f, 3.65f, 4, 1.10f);
             objects.push_back({NpdObjType::PatrolDrone, sx + 8.5f, 2.55f, 1.2f, 0.8f, 2.55f, kids_mode ? 0.68f : 0.95f, 2.4f, false, sx + 8.5f, 1.2f});
-            objects.push_back({NpdObjType::MovingBlock, sx + 11.4f, 2.15f, 4.8f, 0.58f, 2.15f, 0.72f, 2.1f + m.stars * 0.10f, false, sx + 11.4f, 3.14159f});
-            add_crystal_arc(sx + 12.1f, 3.30f, 4.05f, 4, 1.10f);
+            objects.push_back({NpdObjType::MovingBlock, sx + 11.4f, 2.25f, 4.8f, 0.58f, 2.25f, 0.62f, 2.1f + m.stars * 0.10f, false, sx + 11.4f, 3.14159f});
+            add_crystal_arc(sx + 12.1f, 3.35f, 4.10f, 4, 1.10f);
             return 20.5f * pace;
         };
 
@@ -1068,6 +1069,7 @@ public:
                 o.y = o.base_y + std::sin(elapsed * o.freq + o.phase) * o.amp;
                 o.x = o.base_x + std::cos(elapsed * o.freq * 0.7f + o.phase) * 0.75f;
             } else if (o.type == NpdObjType::MovingBlock) {
+                o.prev_y = o.y;
                 o.y = o.base_y + std::sin(elapsed * o.freq + o.phase) * o.amp;
             } else if (o.type == NpdObjType::Crusher && !o.flag) {
                 float cyc = std::sin(elapsed * o.freq * 3.14159f + o.phase);
@@ -1153,7 +1155,27 @@ public:
         }
         if (cleared) return;
 
+        constexpr float kKartHalfW = 0.45f;
+        constexpr float kKartBot   = 0.52f;
+        constexpr float kKartTop   = 0.62f;
+
         bool prev_grounded = grounded;
+        float prev_px = px;
+        float prev_py = py;
+        // Smooth MovingBlock elevator carry: if standing on a moving slab, move seamlessly with its vertical delta!
+        if (prev_grounded && !ship_mode) {
+            for (const auto& o : objects) {
+                if (o.type != NpdObjType::MovingBlock) continue;
+                if (prev_px + kKartHalfW <= o.x || prev_px - kKartHalfW >= o.x + o.w) continue;
+                float surf_prev = (grav > 0.0f) ? (o.prev_y + o.h + kKartBot) : (o.prev_y - kKartTop);
+                if (std::fabs(prev_py - surf_prev) < 0.18f) {
+                    float dy_m = o.y - o.prev_y;
+                    py += dy_m;
+                    prev_py += dy_m;
+                    break;
+                }
+            }
+        }
         float b_norm = (dash_timer > 0.0f) ? std::clamp(dash_timer / std::max(dash_max_dur, 0.01f), 0.0f, 1.0f) : 0.0f;
         // Sustained Mario-Kart rocket surge curve: holds blazing speed across 65% of boost then glides down smoothly!
         float spd_mult = (dash_timer > 0.0f) ? (1.42f + 0.96f * std::pow(b_norm, 0.72f)) : 1.0f;
@@ -1332,6 +1354,9 @@ public:
             }
         }
 
+        // Reset grounded every physics step; only true if genuinely supported by floor/ceiling/ramp/platform THIS step!
+        grounded = false;
+
         // Floor & Ceiling bounds
         if (py <= 0.55f) {
             py = 0.55f;
@@ -1466,16 +1491,22 @@ public:
                 o.flag = true;
                 trigger_dash(phys, true);
             } else if (o.type == NpdObjType::Block || o.type == NpdObjType::MovingBlock) {
-                float top = o.y + o.h + 0.52f;
-                // 1) Ramped Launch Block (o.flag == true): Real continuous 3D slope riding + Mario-Kart ramp-lip launch!
+                float top_surf = o.y + o.h;
+                float bot_surf = o.y;
+                float prev_top = (o.type == NpdObjType::MovingBlock) ? (o.prev_y + o.h) : top_surf;
+                float prev_bot = (o.type == NpdObjType::MovingBlock) ? o.prev_y : bot_surf;
+
+                // 1) Ramped Launch Block (o.flag == true): Continuous 3D slope climbing + Mario-Kart ramp-lip launch!
+                bool climbed_ramp = false;
                 if (o.type == NpdObjType::Block && o.flag && grav > 0.0f &&
                     px >= o.x - kRampLen - 0.18f && px <= o.x + 0.16f) {
                     float rt = std::clamp((px - (o.x - kRampLen)) / kRampLen, 0.0f, 1.0f);
-                    float slope_y = o.y + o.h * rt + 0.52f;
+                    float slope_y = o.y + o.h * rt + kKartBot;
                     if (py <= slope_y + 0.45f && py >= o.y - 0.15f && pvy <= 12.5f) {
                         py = slope_y;
                         pvy = std::max(0.0f, pvy);
                         grounded = true;
+                        climbed_ramp = true;
                         is_high_jumping = false;
                         slamming = false;
                         double_jumped = false;
@@ -1488,43 +1519,101 @@ public:
                             kart_wheelie_spring.velocity += 3.8f;
                             sfx_queue.push_back({"sfx_boing", 0.62f, 1.32f});
                             emit_haptic(NpdHaptic::JumpPop);
-                            emit_burst(o.x, o.y + o.h + 0.1f, 0.0f, 1.0f, 0.88f, 0.25f, 14, 6.4f, 0.11f, 0.34f, -10.0f);
+                            emit_burst(o.x, top_surf + 0.1f, 0.0f, 1.0f, 0.88f, 0.25f, 14, 6.4f, 0.11f, 0.34f, -10.0f);
                         }
                     }
                 }
-                // 2) Top deck landing OR flat vertical hard-wall BONK (ZERO teleporting up vertical walls!)
-                if (px + 0.44f > o.x && px - 0.44f < o.x + o.w) {
-                    if (pvy <= 0.0f && py >= top - (kids_mode ? 0.72f : 0.60f) && py <= top + 0.45f) {
-                        if (!prev_grounded && pvy < -6.5f) emit_haptic(NpdHaptic::LandThud);
-                        py = top; pvy = 0.0f; grounded = true; is_high_jumping = false; slamming = false;
-                        double_jumped = false; air_jumps_left = 1;
-                        jump_hold_timer = 0.0f; jump_holding_active = false;
-                    } else if (o.type == NpdObjType::Block && !o.flag &&
-                               px < o.x + 1.25f && py < top - 0.56f && py + 0.40f > o.y) {
-                        // HARD SOLID WALL BONK: Extinguish boost immediately + physical backward recoil + heavy vibration!
-                        px = o.x - 0.50f;
-                        if (wall_bonk_timer <= 0.08f) {
-                            dash_timer = 0.0f;
-                            boost_fov_spring.velocity -= 2.2f;
-                            wall_bonk_timer = 0.42f;
-                            wall_bonk_vx = -9.2f;
-                            pvy = std::max(pvy, 5.4f * grav);
-                            grounded = false;
-                            air_jumps_left = 1;
-                            slamming = false;
-                            hitstop_timer = 0.032f;
-                            shake = kids_mode ? 0.18f : 0.30f;
-                            combo = std::max(1, combo / 2);
-                            kart_wheelie_spring.velocity -= 6.5f;
-                            squash_spring.velocity -= 6.5f;
-                            driver_lean_spring.velocity += 7.5f;
-                            sfx_queue.push_back({"sfx_hit_heavy", 0.92f, 0.72f});
-                            emit_haptic(NpdHaptic::DamageHit);
-                            emit_shock_ring(o.x - 0.05f, py, 0.0f, 1.85f, 1.00f, 0.86f, 0.28f, 0.32f, true);
-                            emit_burst(o.x - 0.05f, py, 0.0f, 1.00f, 0.86f, 0.25f, 22, 8.8f, 0.13f, 0.42f, -12.0f);
-                            emit_burst(o.x - 0.05f, py, 0.0f, 1.00f, 0.46f, 0.58f, 14, 7.2f, 0.12f, 0.38f, -10.0f);
-                            banner = "🧱 砰！撞到硬积木啦！按 A 跳上去！";
-                            banner_timer = 1.35f;
+
+                // 2) Full 4-Sided Swept Solid AABB (Top Landing + Underside Head-Bonk + Front Wall Bonk for BOTH Block & MovingBlock!)
+                if (!climbed_ramp && px + kKartHalfW > o.x && px - kKartHalfW < o.x + o.w) {
+                    bool was_above = (prev_py - kKartBot >= prev_top - 0.22f);
+                    bool was_below = (prev_py + kKartTop <= prev_bot + 0.22f);
+                    bool overlaps_y = (py + kKartTop > bot_surf + 0.01f) && (py - kKartBot < top_surf - 0.01f);
+                    bool crossed_top = was_above && (py - kKartBot <= top_surf + 0.08f) && (pvy <= 0.6f);
+                    bool crossed_bot = was_below && (py + kKartTop >= bot_surf - 0.04f) && (pvy >= -0.6f);
+
+                    if (crossed_top) {
+                        // Solid TOP surface contact (swept anti-tunneling even during -26 m/s Ground Slam!)
+                        py = top_surf + kKartBot;
+                        if (grav > 0.0f && !ship_mode) {
+                            if (!prev_grounded && pvy < -6.5f) emit_haptic(NpdHaptic::LandThud);
+                            pvy = 0.0f; grounded = true; is_high_jumping = false; slamming = false;
+                            double_jumped = false; air_jumps_left = 1;
+                            jump_hold_timer = 0.0f; jump_holding_active = false;
+                        } else if (grav < 0.0f && !ship_mode) {
+                            // Anti-grav head bonk against top of slab!
+                            pvy = std::max(2.8f, -pvy * 0.32f);
+                            jump_hold_timer = 0.0f; jump_holding_active = false;
+                            squash_spring.velocity -= 4.4f;
+                            shake = std::max(shake, 0.09f);
+                            sfx_queue.push_back({"sfx_boing", 0.62f, 0.78f});
+                            emit_haptic(NpdHaptic::LandThud);
+                            emit_burst(px, top_surf + 0.06f, 0.0f, 1.00f, 0.88f, 0.32f, 10, 5.2f, 0.10f, 0.28f, 12.0f);
+                        } else {
+                            pvy = std::max(2.4f, -pvy * 0.35f);
+                            emit_haptic(NpdHaptic::LandThud);
+                        }
+                    } else if (crossed_bot || (!was_above && overlaps_y && pvy > 0.0f && py < bot_surf + o.h * 0.35f)) {
+                        // Solid UNDERSIDE surface contact (ZERO jumping UP through solid floating slabs!)
+                        py = bot_surf - kKartTop;
+                        if (grav > 0.0f && !ship_mode) {
+                            // Solid roof/underside head-bonk rebound!
+                            pvy = std::min(-2.8f, -pvy * 0.28f);
+                            jump_hold_timer = 0.0f;
+                            jump_holding_active = false;
+                            squash_spring.velocity -= 4.6f;
+                            shake = std::max(shake, 0.09f);
+                            sfx_queue.push_back({"sfx_boing", 0.65f, 0.78f});
+                            emit_haptic(NpdHaptic::LandThud);
+                            emit_burst(px, bot_surf - 0.05f, 0.0f, 1.00f, 0.88f, 0.32f, 10, 5.2f, 0.10f, 0.28f, -12.0f);
+                        } else if (grav < 0.0f && !ship_mode) {
+                            // Anti-grav upside-down landing on bottom face!
+                            if (!prev_grounded && pvy > 6.5f) emit_haptic(NpdHaptic::LandThud);
+                            pvy = 0.0f; grounded = true; is_high_jumping = false; slamming = false;
+                            double_jumped = false; air_jumps_left = 1;
+                            jump_hold_timer = 0.0f; jump_holding_active = false;
+                        } else {
+                            pvy = std::min(-2.4f, -pvy * 0.35f);
+                            emit_haptic(NpdHaptic::LandThud);
+                        }
+                    } else if (overlaps_y && !(o.type == NpdObjType::Block && o.flag)) {
+                        // Solid VERTICAL FRONT WALL BONK (applies to BOTH flat Block AND MovingBlock!)
+                        if (prev_px + kKartHalfW <= o.x + 0.45f || px < o.x + 1.25f) {
+                            px = o.x - kKartHalfW - 0.05f;
+                            if (wall_bonk_timer <= 0.08f) {
+                                dash_timer = 0.0f;
+                                boost_fov_spring.velocity -= 2.2f;
+                                wall_bonk_timer = 0.42f;
+                                wall_bonk_vx = -9.2f;
+                                pvy = std::max(pvy, 5.4f * grav);
+                                grounded = false;
+                                air_jumps_left = 1;
+                                slamming = false;
+                                hitstop_timer = 0.032f;
+                                shake = kids_mode ? 0.18f : 0.30f;
+                                combo = std::max(1, combo / 2);
+                                kart_wheelie_spring.velocity -= 6.5f;
+                                squash_spring.velocity -= 6.5f;
+                                driver_lean_spring.velocity += 7.5f;
+                                sfx_queue.push_back({"sfx_hit_heavy", 0.92f, 0.72f});
+                                emit_haptic(NpdHaptic::DamageHit);
+                                emit_shock_ring(o.x - 0.05f, py, 0.0f, 1.85f, 1.00f, 0.86f, 0.28f, 0.32f, true);
+                                emit_burst(o.x - 0.05f, py, 0.0f, 1.00f, 0.86f, 0.25f, 22, 8.8f, 0.13f, 0.42f, -12.0f);
+                                emit_burst(o.x - 0.05f, py, 0.0f, 1.00f, 0.46f, 0.58f, 14, 7.2f, 0.12f, 0.38f, -10.0f);
+                                banner = "🧱 砰！撞到硬积木啦！按 A 跳上去！";
+                                banner_timer = 1.35f;
+                            }
+                        } else {
+                            // Safety depenetration: push out of whichever face is closer (never stay trapped inside solid geometry!)
+                            float pen_top = std::fabs((top_surf + kKartBot) - py);
+                            float pen_bot = std::fabs(py - (bot_surf - kKartTop));
+                            if (pen_top <= pen_bot) {
+                                py = top_surf + kKartBot;
+                                if (grav > 0.0f) { pvy = std::max(0.0f, pvy); grounded = true; }
+                            } else {
+                                py = bot_surf - kKartTop;
+                                if (grav > 0.0f) pvy = std::min(-2.0f, pvy);
+                            }
                         }
                     }
                 }

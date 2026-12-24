@@ -178,6 +178,58 @@ int main(int argc, char** argv) {
         }
         bool wall_bonk_ok = bonked && boost_extinguished && (bonk_min_x < wall_x - 0.6f);
 
+        // 3) Underside Head-Bonk: jumping UP under a floating slab MUST bonk its bottom face & NEVER pass through!
+        npd.load_level(0, &phys);
+        npd.objects.clear();
+        npd.objects.push_back({adrenoforge::NpdObjType::Block, npd.px - 1.0f, 1.95f, 14.0f, 0.58f, 1.95f, 0.0f, 0.0f, false, npd.px - 1.0f, 0.0f});
+        float under_max_y = 0.0f;
+        bool bounced_down = false;
+        for (int f = 0; f < 30; ++f) {
+            adrenoforge::NpdInput in{};
+            in.jump_pressed = (f == 1);
+            in.jump_down = (f >= 1 && f <= 12);
+            npd.update(1.0f / 60.0f, in, &phys);
+            under_max_y = std::max(under_max_y, npd.py);
+            if (f > 2 && npd.pvy < -1.5f && npd.py < 1.45f) bounced_down = true;
+        }
+        bool underside_bonk_ok = (under_max_y <= 1.42f) && bounced_down;
+
+        // 4) MovingBlock Front Wall: flying horizontally into a floating MovingBlock side triggers real wall bonk!
+        npd.load_level(0, &phys);
+        npd.objects.clear();
+        float mwall_x = npd.px + 2.4f;
+        npd.objects.push_back({adrenoforge::NpdObjType::MovingBlock, mwall_x, 0.35f, 4.6f, 0.58f, 0.35f, 0.0f, 0.0f, false, mwall_x, 0.0f});
+        bool mblock_bonked = false;
+        for (int f = 0; f < 24; ++f) {
+            adrenoforge::NpdInput in{};
+            npd.update(1.0f / 60.0f, in, &phys);
+            if (npd.wall_bonk_timer > 0.1f) mblock_bonked = true;
+        }
+
+        // 5) Ground Slam Anti-Tunneling (-26 m/s onto thin 0.58m elevated slab MUST land cleanly on top!)
+        npd.load_level(0, &phys);
+        npd.objects.clear();
+        npd.objects.push_back({adrenoforge::NpdObjType::Block, npd.px - 1.0f, 2.0f, 18.0f, 0.58f, 2.0f, 0.0f, 0.0f, false, npd.px - 1.0f, 0.0f});
+        npd.py = 4.6f; npd.grounded = false; npd.pvy = -26.0f; npd.slamming = true;
+        bool slam_landed_top = false;
+        for (int f = 0; f < 16; ++f) {
+            adrenoforge::NpdInput in{};
+            npd.update(1.0f / 60.0f, in, &phys);
+            if (npd.grounded && std::fabs(npd.py - 3.10f) < 0.06f) slam_landed_top = true;
+        }
+
+        // 6) Ledge Drop-Off: driving past a block's right edge immediately clears grounded!
+        npd.load_level(0, &phys);
+        npd.objects.clear();
+        npd.objects.push_back({adrenoforge::NpdObjType::Block, npd.px - 2.0f, 1.5f, 3.0f, 0.58f, 1.5f, 0.0f, 0.0f, false, npd.px - 2.0f, 0.0f});
+        npd.py = 1.5f + 0.58f + 0.52f; npd.grounded = true; npd.pvy = 0.0f;
+        bool ledge_dropped = false;
+        for (int f = 0; f < 20; ++f) {
+            adrenoforge::NpdInput in{};
+            npd.update(1.0f / 60.0f, in, &phys);
+            if (npd.px > 1.6f && !npd.grounded && npd.py < 2.55f) ledge_dropped = true;
+        }
+
         // Verify all 5 Mario-Kart 3D dress-up skins + Lv.18 Boss mesh generation!
         npd.load_level(17, &phys);
         std::vector<adrenoforge::Vertex3D> ov, fv;
@@ -192,7 +244,8 @@ int main(int argc, char** argv) {
         bool var_jump_ok = (long_peak > short_peak + 0.65f);
         bool all_ok = rep.all_passed && (stages_ok == 18) && var_jump_ok && no_repeat_hop_ok &&
                       double_jump_ok && rewards_4_ok && moving_obstacles_ok && kids_hearts_ok &&
-                      ramp_climb_ok && wall_bonk_ok && skins_5_ok;
+                      ramp_climb_ok && wall_bonk_ok && underside_bonk_ok && mblock_bonked &&
+                      slam_landed_top && ledge_dropped && skins_5_ok;
 
         std::cout << std::fixed << std::setprecision(3)
                   << "{\n"
