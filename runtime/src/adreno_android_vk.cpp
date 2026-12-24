@@ -1607,9 +1607,12 @@ struct ZeroCopyConsoleEngine {
                     }
                     for (const auto& s : npd.sfx_queue) {
                         audio.trigger_sfx(s.id, s.vol, s.pitch, 0.0f);
-                        if (std::string(s.id).find("double_jump") != std::string::npos ||
-                            std::string(s.id).find("beat_perfect") != std::string::npos ||
-                            std::string(s.id).find("shield_break") != std::string::npos) {
+                        std::string sid(s.id);
+                        if (sid.find("dash") != std::string::npos) {
+                            pending_haptics_ms.store(28u, std::memory_order_relaxed);
+                        } else if (sid.find("double_jump") != std::string::npos ||
+                                   sid.find("beat_perfect") != std::string::npos ||
+                                   sid.find("shield_break") != std::string::npos) {
                             pending_haptics_ms.store(14u, std::memory_order_relaxed);
                         }
                     }
@@ -1642,13 +1645,17 @@ struct ZeroCopyConsoleEngine {
                 npd.build_3d_scene(op_v, op_i, fx_v, fx_i, world.physics, eye, tgt);
                 smooth_cam_x = npd.px;
                 smooth_cam_y = npd.py;
-                ubo.viewProj = Mat4::mul(proj_3d, Mat4::look_at(eye, tgt, {0, 1, 0}));
-                // Activate Nintendo Candy-Toon 3-Band Cel-Shading & Sunny Cumulus Sky!
+                // DYNAMIC MARIO-KART 8 FOV WARP (38 deg -> 53.5 deg hyperspeed kick during Super Nitro Boost!)
+                float fov_deg = 38.0f + std::clamp(npd.boost_fov_spring.value, 0.0f, 1.25f) * 15.5f;
+                Mat4 npd_proj = Mat4::mul(pre_rot_mat, Mat4::perspective(fov_deg * 3.14159265f / 180.0f, aspect, 0.2f, 95.0f));
+                ubo.viewProj = Mat4::mul(npd_proj, Mat4::look_at(eye, tgt, {0, 1, 0}));
+                // Activate Nintendo Candy-Toon 3-Band Cel-Shading & Sunny Cumulus Sky + GPU Boost Overdrive!
                 float bp_t = std::exp(-npd.current_beat_phase() * 5.8f);
+                float b_int = npd.boost_intensity();
                 ubo.themeParams[0] = 3.0f;
                 ubo.themeParams[1] = static_cast<float>(npd.current_meta().biome);
                 ubo.themeParams[2] = bp_t;
-                ubo.themeParams[3] = 1.0f;
+                ubo.themeParams[3] = b_int;
                 ubo.fogColorAndDensity[0] = 0.72f;
                 ubo.fogColorAndDensity[1] = 0.91f;
                 ubo.fogColorAndDensity[2] = 1.00f;
@@ -1665,10 +1672,13 @@ struct ZeroCopyConsoleEngine {
                     ++li;
                 };
                 float bp_glow = 1.0f + 0.45f * std::exp(-npd.current_beat_phase() * 5.8f);
-                float hr = (npd.dash_timer > 0.0f) ? 1.0f : ((npd.double_jumped || npd.is_high_jumping) ? 1.0f : 0.08f);
-                float hg = (npd.dash_timer > 0.0f) ? 0.45f : ((npd.double_jumped || npd.is_high_jumping) ? 0.82f : 0.94f);
-                float hb = (npd.dash_timer > 0.0f) ? 0.08f : ((npd.double_jumped || npd.is_high_jumping) ? 0.10f : 1.0f);
-                add_light(npd.px + 0.2f, npd.py + 0.5f, 1.8f, 9.5f, hr, hg, hb, 3.2f * bp_glow);
+                float hr = (b_int > 0.05f) ? 1.0f : ((npd.double_jumped || npd.is_high_jumping) ? 1.0f : 0.08f);
+                float hg = (b_int > 0.05f) ? (0.65f + 0.30f * std::sin(elapsed * 24.0f)) : ((npd.double_jumped || npd.is_high_jumping) ? 0.82f : 0.94f);
+                float hb = (b_int > 0.05f) ? (0.20f + 0.65f * std::cos(elapsed * 20.0f)) : ((npd.double_jumped || npd.is_high_jumping) ? 0.10f : 1.0f);
+                add_light(npd.px + 0.2f, npd.py + 0.5f, 1.8f, 9.5f + b_int * 7.5f, hr, hg, hb, (3.2f + b_int * 3.8f) * bp_glow);
+                if (b_int > 0.05f) {
+                    add_light(npd.px - 2.2f, npd.py + 0.2f, 0.8f, 12.5f, 1.0f, 0.72f, 0.15f, 4.8f * b_int);
+                }
                 add_light(npd.px + 2.5f, 4.2f, 5.2f, 16.0f, 0.72f, 0.84f, 1.0f, 2.2f);
                 float a0 = std::floor(npd.px / 15.0f) * 15.0f;
                 for (float ax = a0; ax <= a0 + 45.0f; ax += 15.0f) {
@@ -1952,6 +1962,10 @@ struct ZeroCopyConsoleEngine {
                    << ",\"skin_id\":" << npd.skin_id
                    << ",\"skin_name\":\"" << esc_json(NeonPulseDashEngine::skin_name(npd.skin_id)) << "\""
                    << ",\"stage_name\":\"" << esc_json(npd.current_meta().name) << "\""
+                   << ",\"dash_pct\":" << npd.boost_intensity()
+                   << ",\"dash_ready\":" << npd.dash_charge_pct()
+                   << ",\"speed_kmh\":" << npd.display_speed_kmh()
+                   << ",\"boost_flash\":" << npd.boost_flash
                    << ",\"banner\":\"" << esc_json(world.hud_banner_timer > 0.0f ? world.hud_banner : "") << "\""
                    << ",\"reloads\":" << hot_reload_count.load()
                    << ",\"luau\":\"" << (luau.is_native_codegen_enabled() ? "ARM64-JIT" : "VM") << "\"}";

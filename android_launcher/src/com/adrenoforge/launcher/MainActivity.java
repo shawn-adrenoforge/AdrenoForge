@@ -296,6 +296,12 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
                 return true;
             }
             if (isNpd) {
+                if (hudView.rectBoostBtn.contains(x, y)) {
+                    // One-tap Super Nitro Turbo Boost button!
+                    buttonsMask |= BTN_Y;
+                    pushInput();
+                    return true;
+                }
                 // Kid-friendly one-tap screen jump & double-jump!
                 buttonsMask |= BTN_A;
                 pushInput();
@@ -309,7 +315,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ru
             pushInput();
         } else if (event.getAction() == MotionEvent.ACTION_UP) {
             stickX = 0f;
-            buttonsMask &= ~(BTN_A | BTN_X | BTN_L1);
+            buttonsMask &= ~(BTN_A | BTN_X | BTN_Y | BTN_L1);
             pushInput();
         }
         return true;

@@ -111,7 +111,7 @@ public:
         else if (id.find("hit_heavy") != std::string::npos)    { tp = SfxType::HeavyHit;     dur = 0.30f; }
         else if (id.find("guard_clang") != std::string::npos)  { tp = SfxType::GuardClang;   dur = 0.28f; }
         else if (id.find("overdrive") != std::string::npos)    { tp = SfxType::Overdrive;    dur = 0.58f; }
-        else if (id.find("dash") != std::string::npos)         { tp = SfxType::Dash;         dur = 0.20f; }
+        else if (id.find("dash") != std::string::npos)         { tp = SfxType::Dash;         dur = 0.68f; }
         else if (id.find("hit") != std::string::npos)          { tp = SfxType::Hit;          dur = 0.20f; }
         else if (id.find("laser") != std::string::npos)        { tp = SfxType::Laser;        dur = 0.24f; }
         else if (id.find("hurt") != std::string::npos)         { tp = SfxType::Hurt;         dur = 0.26f; }
@@ -411,9 +411,28 @@ private:
                         break;
                     }
                     case SfxType::Dash: {
-                        float f = (420.0f + 980.0f * (1.0f - u)) * v.pitch;
-                        v.phase += f * dt;
-                        s = (next_noise() * 0.65f + std::sin(v.phase * 6.283185f) * 0.35f) * std::sin(u * 3.14159f);
+                        // 4-Layer Mario-Kart Super Nitro Boost:
+                        // 1) Sub-bass sonic boom punch (185Hz -> 42Hz) on ignition
+                        float boom_f = (185.0f * std::exp(-u * 16.0f) + 42.0f) * v.pitch;
+                        v.phase += boom_f * dt;
+                        float sub_boom = std::tanh(std::sin(v.phase * 6.283185f) * 3.2f) * std::exp(-u * 5.2f) * 0.92f;
+                        // 2) Rising jet-turbine afterburner whoosh (260Hz -> 1240Hz)
+                        float turb_f = (260.0f + 980.0f * std::pow(u, 0.55f)) * v.pitch;
+                        v.phase2 += turb_f * dt;
+                        float jet_env = std::sin(std::min(1.0f, u * 1.15f) * 3.14159f) * std::exp(-u * 1.4f);
+                        float turbine = (std::sin(v.phase2 * 6.283185f) * 0.42f +
+                                         std::sin(v.phase2 * 12.56637f) * 0.20f +
+                                         next_noise() * 0.58f) * jet_env;
+                        // 3) Joyful Mario-Kart ascending C-major9 turbo power chord (C5-E5-G5-D6)
+                        float tp = v.t * 6.283185f * v.pitch;
+                        float sweep = 1.0f + 0.16f * std::min(1.0f, u * 2.4f);
+                        float chord = (std::sin(tp * 523.25f * sweep) * 0.34f +
+                                       std::sin(tp * 659.25f * sweep) * 0.28f +
+                                       std::sin(tp * 783.99f * sweep) * 0.24f +
+                                       std::sin(tp * 1174.66f * sweep) * 0.18f) * std::exp(-u * 2.6f);
+                        // 4) Glittering rainbow star shimmer tail
+                        float sparkle = std::sin(tp * 2093.0f) * std::exp(-u * 4.2f) * (0.5f + 0.5f * std::sin(u * 48.0f)) * 0.22f;
+                        s = sub_boom + turbine * 0.78f + chord * 0.82f + sparkle;
                         break;
                     }
                     case SfxType::Overdrive: {

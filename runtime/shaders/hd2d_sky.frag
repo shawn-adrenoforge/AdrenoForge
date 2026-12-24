@@ -56,11 +56,12 @@ void main() {
         uv = vec2(1.0 - inUV.y, inUV.x);
     }
 
-    // === NINTENDO CANDY-TOON SUNNY SKY & FLUFFY CUMULUS CLOUDS ===
+    // === NINTENDO CANDY-TOON SUNNY SKY & FLUFFY CUMULUS CLOUDS + SUPER TURBO WARP ===
     if (uScene.themeParams.x >= 2.5) {
         float t = uScene.cameraPosAndTime.w;
         float biome = uScene.themeParams.y;
         float beatP = uScene.themeParams.z;
+        float boostI = clamp(uScene.themeParams.w, 0.0, 1.0);
 
         // 6 cheerful macaron sky palettes per chapter (default Lv.01: Sunny Mario Wonder Blue Sky!)
         vec3 topCol = vec3(0.10, 0.58, 0.98); // Vivid azure cerulean
@@ -103,27 +104,39 @@ void main() {
         vec2 sunPos = vec2(0.78, 0.21);
         vec2 sd = (uv - sunPos) * vec2(1.77, 1.0);
         float sr = length(sd);
-        float sunCore = smoothstep(0.125 + beatP * 0.012, 0.112 + beatP * 0.012, sr);
-        float sunRing1 = smoothstep(0.195 + beatP * 0.018, 0.182 + beatP * 0.018, sr) * 0.32;
-        float sunRing2 = smoothstep(0.28 + beatP * 0.022, 0.265 + beatP * 0.022, sr) * 0.14;
-        sky = mix(sky, sunCol, clamp(sunRing1 + sunRing2, 0.0, 0.5));
+        float sunCore = smoothstep(0.125 + beatP * 0.012 + boostI * 0.025, 0.112 + beatP * 0.012, sr);
+        float sunRing1 = smoothstep(0.195 + beatP * 0.018 + boostI * 0.04, 0.182 + beatP * 0.018, sr) * 0.32;
+        float sunRing2 = smoothstep(0.28 + beatP * 0.022 + boostI * 0.06, 0.265 + beatP * 0.022, sr) * 0.14;
+        sky = mix(sky, sunCol, clamp(sunRing1 + sunRing2, 0.0, 0.55));
         sky = mix(sky, vec3(1.0, 0.99, 0.88), sunCore);
 
         // Subtle sunlit sky diagonal candy rays
-        float rayAngle = atan(sd.y, sd.x) + t * 0.12;
-        float rays = smoothstep(0.55, 0.95, sin(rayAngle * 10.0)) * smoothstep(0.75, 0.12, sr) * 0.09;
+        float rayAngle = atan(sd.y, sd.x) + t * (0.12 + boostI * 0.85);
+        float rays = smoothstep(0.55, 0.95, sin(rayAngle * 10.0)) * smoothstep(0.75, 0.12, sr) * (0.09 + boostI * 0.18);
         sky += vec3(1.0, 0.98, 0.88) * rays;
 
-        // 2 Parallax layers of crisp stylized Nintendo fluffy clouds (white sunlit top + soft pastel shade!)
-        float cBack = cloud_layer(uv, 0.42, 3.2, 0.022, t, 1.7);
+        // 2 Parallax layers of crisp stylized Nintendo fluffy clouds (zip faster during Super Nitro Boost!)
+        float cBack = cloud_layer(uv, 0.42, 3.2, 0.022 + boostI * 0.095, t, 1.7);
         float mBack = smoothstep(0.015, -0.008, cBack);
         vec3 colBack = mix(vec3(0.99, 0.99, 1.0), cloudShade, smoothstep(0.36, 0.48, uv.y) * 0.65);
         sky = mix(sky, colBack, mBack * 0.88);
 
-        float cFront = cloud_layer(uv, 0.58, 2.3, 0.042, t, 5.3);
+        float cFront = cloud_layer(uv, 0.58, 2.3, 0.042 + boostI * 0.14, t, 5.3);
         float mFront = smoothstep(0.014, -0.008, cFront);
         vec3 colFront = mix(vec3(1.0, 1.0, 1.0), cloudShade, smoothstep(0.52, 0.65, uv.y) * 0.72);
         sky = mix(sky, colFront, mFront * 0.96);
+
+        // MARIO-KART HYPERSPEED RADIAL SKY STREAKS & GOLDEN-CYAN ENERGY BLOOM DURING BOOST!
+        if (boostI > 0.01) {
+            vec2 cOff = (uv - vec2(0.50, 0.54)) * vec2(1.77, 1.0);
+            float cDist = length(cOff);
+            float cAng = atan(cOff.y, cOff.x);
+            float streak1 = smoothstep(0.72, 0.98, sin(cAng * 32.0 + t * 24.0) * sin(cAng * 19.0 - t * 18.0));
+            float edgeMask = smoothstep(0.28, 0.92, cDist);
+            vec3 warpCol = mix(vec3(1.00, 0.92, 0.42), vec3(0.28, 0.95, 1.00), 0.5 + 0.5 * sin(cAng * 4.0 + t * 14.0));
+            sky += warpCol * streak1 * edgeMask * boostI * 0.52;
+            sky += vec3(1.00, 0.86, 0.35) * pow(edgeMask, 2.0) * boostI * 0.24;
+        }
 
         // Soft warm pastel horizon glow at bottom
         sky = mix(sky, botCol, smoothstep(0.78, 1.0, h) * 0.55);

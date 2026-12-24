@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -34,6 +35,8 @@ public class HudOverlayView extends View {
     public float fps = 120f, gpuMs = 3.5f, clearTime = 0f;
     public float bossHp = 0f, bossMaxHp = 0f, bossPosture = 0f, bossMaxPosture = 100f;
     public float beatPhase = 0f, beatFlash = 0f, magnetSec = 0f;
+    public float dashPct = 0f, dashReady = 1f, boostFlash = 0f;
+    public int speedKmh = 118;
     public int crystals = 0, airJumps = 1;
     public int hearts = 3, maxHearts = 3, skinId = 0;
     public boolean kidsMode = true;
@@ -50,6 +53,7 @@ public class HudOverlayView extends View {
     public final RectF rectSwitchBtn = new RectF();
     public final RectF rectSkinBtn = new RectF();
     public final RectF rectKidsBtn = new RectF();
+    public final RectF rectBoostBtn = new RectF();
     public final RectF[] rectPauseItems = new RectF[] {
         new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()
     };
@@ -135,6 +139,10 @@ public class HudOverlayView extends View {
         bossMaxPosture = Math.max(1f, (float) j.optDouble("boss_max_posture", 100.0));
         beatPhase = (float) j.optDouble("beat_phase", beatPhase);
         beatFlash = (float) j.optDouble("beat_flash", 0.0);
+        dashPct = (float) j.optDouble("dash_pct", 0.0);
+        dashReady = (float) j.optDouble("dash_ready", 1.0);
+        speedKmh = j.optInt("speed_kmh", speedKmh);
+        boostFlash = (float) j.optDouble("boost_flash", 0.0);
         crystals = j.optInt("crystals", crystals);
         airJumps = j.optInt("air_jumps", 1);
         hasShield = (j.optInt("has_shield", 0) != 0);
@@ -715,12 +723,97 @@ public class HudOverlayView extends View {
     }
 
     // =========================================================================
-    // NINTENDO CANDY-TOON IN-GAME HUD (100% CHINESE + 3 GLOSSY HEARTS!)
+    // NINTENDO CANDY-TOON IN-GAME HUD (100% CHINESE + SUPER NITRO SPEED-LINES!)
     // =========================================================================
+
+    private void drawCandyBoostSpeedLines(Canvas c, float W, float H, float s, float tSec) {
+        float b = Math.max(0f, Math.min(1f, dashPct));
+        if (b <= 0.02f && boostFlash <= 0.01f) return;
+
+        float vpx = W * 0.46f;
+        float vpy = H * 0.54f;
+        float maxR = (float) Math.hypot(W * 0.64f, H * 0.64f);
+
+        // 1. High-Contrast Mario-Kart Nitro Edge Vignette Glow around screen perimeter!
+        if (b > 0.02f) {
+            int aEdge = (int) (165 * b);
+            int aMid = (int) (55 * b);
+            float hueWave = (float) (0.5 + 0.5 * Math.sin(tSec * 16.0));
+            int edgeCol = Color.argb(aEdge,
+                (int) (255 * (0.45f + 0.55f * hueWave)),
+                (int) (120 + 115 * (1f - hueWave)),
+                (int) (45 + 210 * (1f - hueWave)));
+            pFill.setShader(new RadialGradient(vpx, vpy, maxR,
+                new int[] { Color.TRANSPARENT, Color.argb(aMid, 255, 195, 45), edgeCol },
+                new float[] { 0.48f, 0.78f, 1.0f }, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, W, H, pFill);
+            pFill.setShader(null);
+        }
+
+        // 2. 44 Crisp High-Contrast Nintendo Comic Radial Speed-Lines shooting inward from screen border!
+        if (b > 0.03f) {
+            final int N = 44;
+            final int[] lineCols = new int[] {
+                Color.rgb(255, 255, 255),
+                Color.rgb(255, 212, 32),
+                Color.rgb(18, 196, 255),
+                Color.rgb(255, 76, 138)
+            };
+            for (int i = 0; i < N; i++) {
+                float baseAng = (float) (i * (Math.PI * 2.0 / N)) + (float) Math.sin(i * 1.73f) * 0.05f;
+                float phase = (tSec * 13.0f + i * 0.618f) % 1.0f;
+                float innerFrac = 0.34f + (1.0f - b) * 0.22f + phase * 0.25f;
+                float outerFrac = 1.08f;
+                float rIn = maxR * innerFrac;
+                float rOut = maxR * outerFrac;
+                float halfSpread = (0.012f + 0.016f * b) * (0.65f + 0.55f * ((i * 7) % 3) * 0.5f);
+
+                float cosA = (float) Math.cos(baseAng);
+                float sinA = (float) Math.sin(baseAng);
+                float cosL = (float) Math.cos(baseAng - halfSpread);
+                float sinL = (float) Math.sin(baseAng - halfSpread);
+                float cosR = (float) Math.cos(baseAng + halfSpread);
+                float sinR = (float) Math.sin(baseAng + halfSpread);
+
+                tmpPath.reset();
+                tmpPath.moveTo(vpx + cosA * rIn, vpy + sinA * rIn);
+                tmpPath.lineTo(vpx + cosL * rOut, vpy + sinL * rOut);
+                tmpPath.lineTo(vpx + cosR * rOut, vpy + sinR * rOut);
+                tmpPath.close();
+
+                int col = lineCols[(i + (int) (tSec * 20f)) & 3];
+                int alpha = (int) (Math.min(1f, b * 1.30f) * (145 + 105 * (1f - phase)));
+                pFill.setColor(Color.argb(Math.max(0, Math.min(255, alpha)),
+                    Color.red(col), Color.green(col), Color.blue(col)));
+                c.drawPath(tmpPath, pFill);
+            }
+
+            // Bold tilted Nintendo comic impact stamp popping on the right side during Super Boost!
+            float sx = W - 188 * s;
+            float sy = H - 318 * s;
+            float spop = 1.0f + b * 0.16f + (float) Math.sin(tSec * 36.0) * 0.04f;
+            c.save();
+            c.rotate(-7.5f, sx, sy);
+            c.scale(spop, spop, sx, sy);
+            drawOutlinedText(c, "⚡ 超级加速!!", sx, sy, 34 * s,
+                tfCandyTitle, Paint.Align.CENTER, Color.rgb(255, 244, 110), CANDY_INK, 8.0f * s, 3.0f * s);
+            c.restore();
+        }
+
+        // 3. Crisp Golden-White Ignition Impact Flash on first 0.22s of Super Turbo!
+        if (boostFlash > 0.01f) {
+            float fu = Math.min(1f, boostFlash / 0.22f);
+            pFill.setColor(Color.argb((int) (fu * 95), 255, 246, 185));
+            c.drawRect(0, 0, W, H, pFill);
+        }
+    }
 
     private void drawCandyCombatHud(Canvas c, float W, float H, float s, float tSec) {
         float bp = Math.max(0f, Math.min(1f, beatPhase));
         float kickPulse = (float) Math.exp(-bp * 6.5f);
+
+        // 0. FULL-SCREEN ANIME / MARIO-KART SUPER TURBO RADIAL SPEED-LINES (behind HUD widgets!)
+        drawCandyBoostSpeedLines(c, W, H, s, tSec);
 
         // 1. TOP-LEFT CHUNKY STAGE CARD + OVERLAPPING SUNNY STAGE MEDAL
         float cardL = 74 * s, cardT = 26 * s, cardW = 472 * s, cardH = 128 * s;
@@ -975,6 +1068,69 @@ public class HudOverlayView extends View {
         } else {
             drawCandyControlStrip(c, W, H - 36 * s, false, s);
         }
+
+        // 7. BOTTOM-RIGHT MARIO-KART TURBO BOOST BUTTON + LIVE ANIMATED KM/H SPEEDOMETER!
+        boolean boosting = (dashPct > 0.03f);
+        boolean ready = (dashReady >= 0.99f);
+        float boostR = 74 * s;
+        float boostCx = W - 112 * s;
+        float boostCy = H - 120 * s;
+        rectBoostBtn.set(boostCx - boostR - 14 * s, boostCy - boostR - 14 * s,
+                         boostCx + boostR + 14 * s, boostCy + boostR + 14 * s);
+
+        // Live KM/H Speedometer Pill right above the Turbo button!
+        float spdW = 198 * s, spdH = 54 * s;
+        float spdL = W - 216 * s, spdT = boostCy - boostR - 72 * s;
+        float spdScale = boosting ? (1.08f + (float) Math.sin(tSec * 28.0) * 0.04f) : 1.0f;
+        c.save();
+        c.rotate(boosting ? -3.5f : 0f, spdL + spdW * 0.5f, spdT + spdH * 0.5f);
+        c.scale(spdScale, spdScale, spdL + spdW * 0.5f, spdT + spdH * 0.5f);
+        drawCandyPill(c, spdL, spdT, spdL + spdW, spdT + spdH, 27 * s,
+            boosting ? CORAL_TOP : CREAM_TOP,
+            boosting ? MANGO_BOT : CREAM_BOT, 4.0f * s, 5.0f * s);
+        drawOutlinedText(c, String.valueOf(speedKmh), spdL + 112 * s, spdT + 38 * s, boosting ? 36 * s : 31 * s,
+            tfCandyTitle, Paint.Align.RIGHT, boosting ? Color.rgb(255, 252, 190) : Color.rgb(24, 152, 244),
+            CANDY_INK, 6.2f * s, 2.0f * s);
+        drawOutlinedText(c, "KM/H", spdL + 120 * s, spdT + 36 * s, 18 * s,
+            tfCandyBold, Paint.Align.LEFT, boosting ? Color.WHITE : CANDY_INK,
+            boosting ? CANDY_INK : Color.WHITE, 4.0f * s, 0f);
+        c.restore();
+
+        // Outer glowing halo when Ready or Boosting!
+        float btnPop = boosting ? (1.10f + (float) Math.sin(tSec * 32.0) * 0.055f)
+                     : (ready ? (1.0f + kickPulse * 0.06f) : 0.94f);
+        c.save();
+        c.scale(btnPop, btnPop, boostCx, boostCy);
+        if (boosting || ready) {
+            pFill.setShader(null);
+            pFill.setColor(boosting ? Color.argb(145, 255, 230, 82) : Color.argb(85, 78, 224, 255));
+            c.drawCircle(boostCx, boostCy, boostR + 13 * s, pFill);
+        }
+        drawCandyCircle(c, boostCx, boostCy, boostR,
+            boosting ? CORAL_TOP : (ready ? MANGO_TOP : Color.rgb(198, 204, 224)),
+            boosting ? Color.rgb(255, 118, 28) : (ready ? MANGO_BOT : Color.rgb(154, 162, 186)),
+            5.0f * s, 6.5f * s);
+
+        // Circular Nitro Charge Arc around the Boost Button!
+        float sweep = Math.max(0f, Math.min(1f, boosting ? dashPct : dashReady)) * 360f;
+        tmpRect.set(boostCx - boostR + 8 * s, boostCy - boostR + 8 * s,
+                    boostCx + boostR - 8 * s, boostCy + boostR - 8 * s);
+        pStroke.setColor(boosting ? Color.rgb(255, 252, 160) : (ready ? Color.WHITE : SKY_TOP));
+        pStroke.setStrokeWidth(7.5f * s);
+        c.drawArc(tmpRect, -90f, sweep, false, pStroke);
+
+        // Bold Chinese Turbo Label inside button!
+        drawOutlinedText(c, boosting ? "极速!" : (ready ? "冲刺!" : "充能"),
+            boostCx, boostCy + 8 * s, boosting ? 36 * s : 32 * s,
+            tfCandyTitle, Paint.Align.CENTER, Color.WHITE, CANDY_INK, 6.8f * s, 2.2f * s);
+        drawOutlinedText(c, boosting ? "氮气全开" : "[Y / R2]",
+            boostCx, boostCy + 36 * s, 17 * s,
+            tfCandyBold, Paint.Align.CENTER, Color.rgb(255, 250, 195), CANDY_INK, 4.2f * s, 1.0f * s);
+        if (boosting || ready) {
+            drawSparkle4(c, boostCx - boostR * 0.62f, boostCy - boostR * 0.56f, 11 * s, Color.WHITE, s);
+            drawSparkle4(c, boostCx + boostR * 0.64f, boostCy - boostR * 0.42f, 9 * s, Color.rgb(255, 248, 160), s);
+        }
+        c.restore();
     }
 
     private void drawCandyPauseOverlay(Canvas c, float W, float H, float s) {

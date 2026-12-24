@@ -140,6 +140,7 @@ void main() {
         vec3 V = normalize(uScene.cameraPosAndTime.xyz - inWorldPos);
         vec3 Ldir = normalize(vec3(0.45, 0.85, 0.42)); // Crisp sunny cartoon key light!
         float shadow = sample_shadow_pcf(inWorldPos, N, Ldir);
+        float boostI = clamp(uScene.themeParams.w, 0.0, 1.0);
 
         // Clean glossy candy track pattern on road deck (matType < 0.5) - NO gritty dark concrete!
         if (matType < 0.5) {
@@ -150,6 +151,13 @@ void main() {
             vec3 tileA = albedo;
             vec3 tileB = albedo * vec3(0.92, 0.96, 1.03);
             albedo = mix(tileA * 0.86, mix(tileA, tileB, chk), seam);
+            // High-speed Mario-Kart glowing road speed-streaks zipping under the wheels during Turbo Boost!
+            if (boostI > 0.02) {
+                float laneLine = smoothstep(0.86, 0.99, abs(sin(inWorldPos.z * 3.8)));
+                float dashWave = smoothstep(0.35, 0.95, sin(inWorldPos.x * 1.4 - time * 42.0));
+                vec3 streakCol = mix(vec3(1.0, 0.90, 0.25), vec3(0.22, 0.96, 1.0), 0.5 + 0.5 * sin(inWorldPos.z * 2.2 + time * 12.0));
+                em += streakCol * laneLine * dashWave * boostI * 1.35;
+            }
         } else if (matType > 3.5 && inWorldPos.z < -12.0 && length(em) < 0.05) {
             // Cute pastel toy-town building rounded windows (warm cream & mint glowing windows!)
             vec2 wuv = fract(vec2(inWorldPos.x * 0.85, inWorldPos.y * 0.72));
@@ -181,14 +189,15 @@ void main() {
         float specThresh = mix(0.88, 0.96, rough);
         float candySpec = smoothstep(specThresh, specThresh + 0.025, ndh) * (0.45 + 0.55 * shadow) * (1.0 - rough * 0.65);
 
-        // Soft bright sky bounce rim-light on upward/silhouette edges
+        // Soft bright sky bounce rim-light (electrifies into golden-rainbow turbo rim during Super Boost!)
         float ndv = max(dot(N, V), 0.0);
         float rim = smoothstep(0.62, 0.86, 1.0 - ndv) * max(N.y * 0.5 + 0.5, 0.25);
+        vec3 rimCol = mix(vec3(0.85, 0.96, 1.0), vec3(1.0, 0.90, 0.32), boostI);
 
-        vec3 color = albedo * celLight + vec3(1.0, 0.99, 0.96) * candySpec * 0.52 + vec3(0.85, 0.96, 1.0) * rim * 0.28;
+        vec3 color = albedo * celLight + vec3(1.0, 0.99, 0.96) * candySpec * (0.52 + boostI * 0.25) + rimCol * rim * (0.28 + boostI * 0.42);
 
-        // Clean additive candy glow for crystals, gems, rings, eyes & lights (softly controlled so it never washes out!)
-        color += em * 0.34;
+        // Clean additive candy glow for crystals, gems, rings, jet flames & speed-streaks (punches hard during Boost!)
+        color += em * (0.34 + boostI * 0.28);
 
         // Crisp subtle comic/Nintendo dark-indigo silhouette ink rim on foreground props/characters/obstacles!
         if (matType > 1.5 && matType < 3.5 && inWorldPos.z > -8.0 && length(em) < 0.8) {
