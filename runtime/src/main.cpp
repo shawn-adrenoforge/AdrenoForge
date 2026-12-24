@@ -144,6 +144,40 @@ int main(int argc, char** argv) {
         }
         bool kids_hearts_ok = (!npd.dead) && (npd.hearts == 2) && (npd.invuln_timer > 1.2f);
 
+        // Verify Scheme A Solid Block Physics:
+        // 1) Ramped Block (flag=true): boosting climbs the 3D slope smoothly & launches onto top deck!
+        npd.load_level(0, &phys);
+        npd.objects.clear();
+        npd.objects.push_back({adrenoforge::NpdObjType::Block, npd.px + 4.0f, 0.0f, 4.4f, 1.35f, 0.0f, 0.0f, 0.0f, true, npd.px + 4.0f, 0.0f});
+        float ramp_max_y = 0.0f, ramp_max_pitch = 0.0f;
+        for (int f = 0; f < 30; ++f) {
+            adrenoforge::NpdInput in{};
+            in.dash_pressed = (f == 1);
+            npd.update(1.0f / 60.0f, in, &phys);
+            ramp_max_y = std::max(ramp_max_y, npd.py);
+            ramp_max_pitch = std::max(ramp_max_pitch, npd.ramp_pitch);
+        }
+        bool ramp_climb_ok = (ramp_max_y >= 1.80f) && (ramp_max_pitch > 0.35f) && (npd.wall_bonk_timer == 0.0f);
+
+        // 2) Flat Solid Block (flag=false): boosting head-on extinguishes boost & physically bounces back (ZERO roof teleport!)
+        npd.load_level(0, &phys);
+        npd.objects.clear();
+        float wall_x = npd.px + 2.6f;
+        npd.objects.push_back({adrenoforge::NpdObjType::Block, wall_x, 0.0f, 4.4f, 1.35f, 0.0f, 0.0f, 0.0f, false, wall_x, 0.0f});
+        bool bonked = false, boost_extinguished = false;
+        float bonk_min_x = 999.0f;
+        for (int f = 0; f < 28; ++f) {
+            adrenoforge::NpdInput in{};
+            in.dash_pressed = (f == 1);
+            npd.update(1.0f / 60.0f, in, &phys);
+            if (npd.wall_bonk_timer > 0.1f) {
+                bonked = true;
+                if (npd.dash_timer == 0.0f) boost_extinguished = true;
+                bonk_min_x = std::min(bonk_min_x, npd.px);
+            }
+        }
+        bool wall_bonk_ok = bonked && boost_extinguished && (bonk_min_x < wall_x - 0.6f);
+
         // Verify all 5 Mario-Kart 3D dress-up skins + Lv.18 Boss mesh generation!
         npd.load_level(17, &phys);
         std::vector<adrenoforge::Vertex3D> ov, fv;
@@ -157,7 +191,8 @@ int main(int argc, char** argv) {
         }
         bool var_jump_ok = (long_peak > short_peak + 0.65f);
         bool all_ok = rep.all_passed && (stages_ok == 18) && var_jump_ok && no_repeat_hop_ok &&
-                      double_jump_ok && rewards_4_ok && moving_obstacles_ok && kids_hearts_ok && skins_5_ok;
+                      double_jump_ok && rewards_4_ok && moving_obstacles_ok && kids_hearts_ok &&
+                      ramp_climb_ok && wall_bonk_ok && skins_5_ok;
 
         std::cout << std::fixed << std::setprecision(3)
                   << "{\n"

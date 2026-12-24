@@ -258,6 +258,10 @@ public:
     SpringDamper1D squash_spring;        // Pixar/Nintendo anticipation squat & rebound (1.0 = rest)
     SpringDamper1D driver_lean_spring;   // Mochi-Bot G-force backward lean on launch -> forward lean at speed
     float wheel_spin_rad = 0.0f;         // Integrated high-speed tire rotation angle
+    float wall_bonk_timer = 0.0f;        // Physical hard-wall recoil recovery timer (0.42s)
+    float wall_bonk_vx = 0.0f;           // Backward bounce velocity on flat solid block impact
+    float ramp_pitch = 0.0f;             // Smooth nose-up tilt when driving up a 3D Rainbow Ramp
+    static constexpr float kRampLen = 2.45f;
 
     // Real Jolt SliderConstraint piston for tactile mechanical recoil
     uint32_t jolt_piston_body = 0xFFFFFFFFu;
@@ -457,6 +461,9 @@ public:
         squash_spring.reset(1.0f);
         driver_lean_spring.reset(0.0f);
         wheel_spin_rad = 0.0f;
+        wall_bonk_timer = 0.0f;
+        wall_bonk_vx = 0.0f;
+        ramp_pitch = 0.0f;
         trail.clear();
         smash_chunks.clear();
         shock_rings.clear();
@@ -530,9 +537,9 @@ public:
             return 23.5f * pace;
         };
 
-        // SP 1: Ascending Sky Staircase — Sonic/Mario High-Route (VIP Sky Gems) vs Safe Lower Road!
-        auto sp_sky_staircase = [&](float sx, bool add_pickup) -> float {
-            objects.push_back({NpdObjType::Block, sx,        0.0f, 4.4f, 1.35f, 0.0f, 0.0f, 0.0f, false, sx, 0.0f});
+        // SP 1: Ascending Sky Staircase — Ramped 3D Rainbow Launch Block (with_ramp=true) OR Vertical Solid Block (jump required!)
+        auto sp_sky_staircase = [&](float sx, bool add_pickup, bool with_ramp = true) -> float {
+            objects.push_back({NpdObjType::Block, sx,        0.0f, 4.4f, 1.35f, 0.0f, 0.0f, 0.0f, with_ramp, sx, 0.0f});
             add_crystal_arc(sx + 0.6f, 2.05f, 2.65f, 3, 1.25f);
             objects.push_back({NpdObjType::MovingBlock, sx + 6.4f, 1.85f, 4.6f, 0.58f, 1.85f, 0.35f, 1.8f, false, sx + 6.4f, 0.0f});
             add_crystal_arc(sx + 7.2f, 3.15f, 3.75f, 3, 1.25f);
@@ -834,7 +841,7 @@ public:
                 int code = kLevelPlaylist[std::clamp(m.id - 1, 0, 17)][sp_step % 6];
                 switch (code) {
                     case 0: x += sp_turbo_highway(x, m.has_barrier); break;
-                    case 1: x += sp_sky_staircase(x, (sp_step % 3) == 0); break;
+                    case 1: x += sp_sky_staircase(x, (sp_step % 3) == 0, (sp_step % 2) == 0); break;
                     case 2: x += sp_trampoline_chain(x, m.has_slam_pad); break;
                     case 3: x += sp_orb_skyline(x); break;
                     case 4: x += sp_pendulum_parade(x); break;
@@ -1151,8 +1158,18 @@ public:
         // Sustained Mario-Kart rocket surge curve: holds blazing speed across 65% of boost then glides down smoothly!
         float spd_mult = (dash_timer > 0.0f) ? (1.42f + 0.96f * std::pow(b_norm, 0.72f)) : 1.0f;
         float cur_spd = speed * spd_mult;
-        px += cur_spd * dt;
-        wheel_spin_rad += cur_spd * dt * (dash_timer > 0.0f ? 6.8f : 4.0f);
+        if (wall_bonk_timer > 0.0f) {
+            wall_bonk_timer = std::max(0.0f, wall_bonk_timer - dt);
+            float u = 1.0f - (wall_bonk_timer / 0.42f);
+            float bonk_spd = wall_bonk_vx * (1.0f - u) * (1.0f - u) + speed * (u * u);
+            px += bonk_spd * dt;
+            wheel_spin_rad += bonk_spd * dt * 4.0f;
+            cur_spd = std::max(0.0f, bonk_spd);
+        } else {
+            px += cur_spd * dt;
+            wheel_spin_rad += cur_spd * dt * (dash_timer > 0.0f ? 6.8f : 4.0f);
+        }
+        ramp_pitch += (0.0f - ramp_pitch) * std::min(1.0f, dt * 16.0f);
         if (dash_timer > 0.0f) {
             dash_timer = std::max(0.0f, dash_timer - dt);
             boost_ring_accum += dt;
@@ -1449,21 +1466,65 @@ public:
                 o.flag = true;
                 trigger_dash(phys, true);
             } else if (o.type == NpdObjType::Block || o.type == NpdObjType::MovingBlock) {
-                if (px + 0.42f > o.x && px - 0.42f < o.x + o.w) {
-                    float top = o.y + o.h + 0.52f;
-                    if (pvy <= 0.0f && py >= top - (kids_mode ? 0.95f : 0.72f) && py <= top + 0.45f) {
+                float top = o.y + o.h + 0.52f;
+                // 1) Ramped Launch Block (o.flag == true): Real continuous 3D slope riding + Mario-Kart ramp-lip launch!
+                if (o.type == NpdObjType::Block && o.flag && grav > 0.0f &&
+                    px >= o.x - kRampLen - 0.18f && px <= o.x + 0.16f) {
+                    float rt = std::clamp((px - (o.x - kRampLen)) / kRampLen, 0.0f, 1.0f);
+                    float slope_y = o.y + o.h * rt + 0.52f;
+                    if (py <= slope_y + 0.45f && py >= o.y - 0.15f && pvy <= 12.5f) {
+                        py = slope_y;
+                        pvy = std::max(0.0f, pvy);
+                        grounded = true;
+                        is_high_jumping = false;
+                        slamming = false;
+                        double_jumped = false;
+                        air_jumps_left = 1;
+                        ramp_pitch = std::atan2(o.h, kRampLen); // ~28.9 deg nose-up climb!
+                        // Cresting the ramp lip under Turbo Boost launches smoothly like Mario Kart 8!
+                        if (rt >= 0.88f && dash_timer > 0.0f) {
+                            pvy = std::max(pvy, 7.6f);
+                            grounded = false;
+                            kart_wheelie_spring.velocity += 3.8f;
+                            sfx_queue.push_back({"sfx_boing", 0.62f, 1.32f});
+                            emit_haptic(NpdHaptic::JumpPop);
+                            emit_burst(o.x, o.y + o.h + 0.1f, 0.0f, 1.0f, 0.88f, 0.25f, 14, 6.4f, 0.11f, 0.34f, -10.0f);
+                        }
+                    }
+                }
+                // 2) Top deck landing OR flat vertical hard-wall BONK (ZERO teleporting up vertical walls!)
+                if (px + 0.44f > o.x && px - 0.44f < o.x + o.w) {
+                    if (pvy <= 0.0f && py >= top - (kids_mode ? 0.72f : 0.60f) && py <= top + 0.45f) {
                         if (!prev_grounded && pvy < -6.5f) emit_haptic(NpdHaptic::LandThud);
                         py = top; pvy = 0.0f; grounded = true; is_high_jumping = false; slamming = false;
                         double_jumped = false; air_jumps_left = 1;
                         jump_hold_timer = 0.0f; jump_holding_active = false;
-                    } else if (o.type == NpdObjType::Block && py < top - (kids_mode ? 0.95f : 0.72f) && py + 0.4f > o.y) {
-                        if (dash_timer > 0.0f || kids_mode) {
-                            // Smoothly vault onto the block deck instead of clipping through its front wall!
-                            py = top; pvy = 5.2f; grounded = false; air_jumps_left = 1;
-                            sfx_queue.push_back({"sfx_boing", 0.65f, 1.25f});
-                            emit_haptic(NpdHaptic::JumpPop);
-                        } else {
-                            kill_player(phys, &o);
+                    } else if (o.type == NpdObjType::Block && !o.flag &&
+                               px < o.x + 1.25f && py < top - 0.56f && py + 0.40f > o.y) {
+                        // HARD SOLID WALL BONK: Extinguish boost immediately + physical backward recoil + heavy vibration!
+                        px = o.x - 0.50f;
+                        if (wall_bonk_timer <= 0.08f) {
+                            dash_timer = 0.0f;
+                            boost_fov_spring.velocity -= 2.2f;
+                            wall_bonk_timer = 0.42f;
+                            wall_bonk_vx = -9.2f;
+                            pvy = std::max(pvy, 5.4f * grav);
+                            grounded = false;
+                            air_jumps_left = 1;
+                            slamming = false;
+                            hitstop_timer = 0.032f;
+                            shake = kids_mode ? 0.18f : 0.30f;
+                            combo = std::max(1, combo / 2);
+                            kart_wheelie_spring.velocity -= 6.5f;
+                            squash_spring.velocity -= 6.5f;
+                            driver_lean_spring.velocity += 7.5f;
+                            sfx_queue.push_back({"sfx_hit_heavy", 0.92f, 0.72f});
+                            emit_haptic(NpdHaptic::DamageHit);
+                            emit_shock_ring(o.x - 0.05f, py, 0.0f, 1.85f, 1.00f, 0.86f, 0.28f, 0.32f, true);
+                            emit_burst(o.x - 0.05f, py, 0.0f, 1.00f, 0.86f, 0.25f, 22, 8.8f, 0.13f, 0.42f, -12.0f);
+                            emit_burst(o.x - 0.05f, py, 0.0f, 1.00f, 0.46f, 0.58f, 14, 7.2f, 0.12f, 0.38f, -10.0f);
+                            banner = "🧱 砰！撞到硬积木啦！按 A 跳上去！";
+                            banner_timer = 1.35f;
                         }
                     }
                 }
@@ -1966,6 +2027,50 @@ public:
                         float rx = o.x + 0.45f + (o.w - 0.90f) * (static_cast<float>(r) / static_cast<float>(studs));
                         mesh3d::push_ellipsoid(op_v, op_i, {rx, o.y + o.h * 0.45f, 0.96f}, {0.14f, 0.14f, 0.08f}, {0,0,0}, 10, 6, cream_col, toon_mat);
                     }
+                    if (o.flag) {
+                        // REAL 3D RAINBOW CANDY LAUNCH RAMP (x = o.x - kRampLen .. o.x, sloping 0 -> o.h!)
+                        float rlen = kRampLen;
+                        float rh = o.h;
+                        float r_ang = std::atan2(rh, rlen);
+                        float diag = std::hypot(rlen, rh);
+                        float r_mid_x = o.x - rlen * 0.5f;
+                        float r_mid_y = o.y + rh * 0.5f;
+                        // Solid stepped cream-pastel wedge under-core so ramp looks chunky & grounded from every angle!
+                        for (int st = 0; st < 3; ++st) {
+                            float u0 = (static_cast<float>(st) + 0.5f) / 3.0f;
+                            float sh = rh * u0 * 0.88f;
+                            float sx_st = o.x - rlen * (1.0f - u0);
+                            mesh3d::push_beveled_box(op_v, op_i, {sx_st, o.y + sh * 0.5f, 0.0f},
+                                                     {rlen * 0.19f, std::max(0.10f, sh * 0.5f), 0.90f}, 0.06f, {0,0,0}, cream_col, toon_mat);
+                        }
+                        // Angled glossy sky-candy ramp deck + twin mango-gold side curb rails!
+                        mesh3d::push_beveled_box(op_v, op_i, {r_mid_x, r_mid_y - 0.04f, 0.0f},
+                                                 {diag * 0.50f, 0.085f, 0.98f}, 0.035f, {0, 0, r_ang}, mint_col, toon_mat);
+                        for (float rz : {-0.98f, 0.98f}) {
+                            mesh3d::push_beveled_box(op_v, op_i, {r_mid_x, r_mid_y + 0.03f, rz},
+                                                     {diag * 0.50f, 0.06f, 0.075f}, 0.025f, {0, 0, r_ang}, mango_col, gold_em);
+                        }
+                        // 3 Animated Glowing Rainbow Up-Chevrons climbing the slope (instant visual affordance!)
+                        const Vec4f rc[3] = {coral_col, mango_col, sky_col};
+                        const Vec4f re[3] = {coral_em,  gold_em,   sky_em};
+                        int lit_r = static_cast<int>(elapsed * 10.0f) % 3;
+                        for (int ci = 0; ci < 3; ++ci) {
+                            float fu = 0.22f + ci * 0.28f;
+                            float cx_r = o.x - rlen * (1.0f - fu);
+                            float cy_r = o.y + rh * fu + 0.06f;
+                            Vec4f cem = (ci == lit_r) ? Vec4f{re[ci].x * 1.6f, re[ci].y * 1.6f, re[ci].z * 1.6f, 2.0f} : re[ci];
+                            mesh3d::push_beveled_box(op_v, op_i, {cx_r, cy_r, 0.0f},
+                                                     {0.18f, 0.045f, 0.72f}, 0.02f, {0, 0, r_ang}, rc[ci], cem);
+                        }
+                    } else if (o.y < 0.25f) {
+                        // FLAT HARD VERTICAL SOLID WALL: Clear Coral/Mango Front Bumper Plate ("Press A to Jump!")
+                        mesh3d::push_beveled_box(op_v, op_i, {o.x - 0.05f, o.y + o.h * 0.50f, 0.0f},
+                                                 {0.07f, o.h * 0.44f, 0.92f}, 0.03f, {0,0,0}, coral_col, toon_mat);
+                        mesh3d::push_beveled_box(op_v, op_i, {o.x - 0.10f, o.y + o.h * 0.32f, 0.0f},
+                                                 {0.035f, 0.11f, 0.84f}, 0.015f, {0,0,0}, mango_col, gold_em);
+                        mesh3d::push_beveled_box(op_v, op_i, {o.x - 0.10f, o.y + o.h * 0.68f, 0.0f},
+                                                 {0.035f, 0.11f, 0.84f}, 0.015f, {0,0,0}, mango_col, gold_em);
+                    }
                 }
             } else if (o.type == NpdObjType::Pad || o.type == NpdObjType::SuperPad) {
                 float piston_y = 0.28f + beat_pulse * 0.14f;
@@ -2094,8 +2199,8 @@ public:
             float sy_sq = std::clamp(squash_spring.value, 0.82f, 1.16f);
             float sx_sq = 1.0f / std::sqrt(sy_sq); // Volume-preserving horizontal stretch on launch!
             float d_lean = std::clamp(driver_lean_spring.value, -0.42f, 0.24f);
-            float kart_pitch = grounded ? (std::sin(elapsed * 16.0f) * 0.022f + wheelie_rad) :
-                               (djump_spin_timer > 0.0f ? -prot : std::clamp(pvy * 0.025f + wheelie_rad * 0.45f, -0.35f, 0.42f));
+            float kart_pitch = grounded ? (std::sin(elapsed * 16.0f) * 0.022f + wheelie_rad + ramp_pitch) :
+                               (djump_spin_timer > 0.0f ? -prot : std::clamp(pvy * 0.025f + wheelie_rad * 0.45f + ramp_pitch * 0.5f, -0.35f, 0.56f));
             float engine_bob = grounded ? (beat_pulse * 0.038f + (b_int > 0.01f ? std::sin(elapsed * 78.0f) * 0.018f * b_int : 0.0f)) : 0.0f;
             float ky = py - 0.10f + engine_bob + wheelie_rad * 0.16f - (1.0f - sy_sq) * 0.12f;
 
