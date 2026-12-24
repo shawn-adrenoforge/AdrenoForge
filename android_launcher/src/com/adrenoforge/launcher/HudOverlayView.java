@@ -60,21 +60,21 @@ public class HudOverlayView extends View {
     public final RectF rectReplayBtn = new RectF();
     public final RectF rectNextLevelBtn = new RectF();
 
-    // Nintendo Candy-Toon Palette
-    private static final int CANDY_INK       = Color.rgb(30, 27, 75);    // #1E1B4B deep cartoon indigo
-    private static final int CANDY_SHADOW    = Color.argb(220, 30, 27, 75);
-    private static final int CREAM_TOP       = Color.rgb(255, 254, 248);
-    private static final int CREAM_BOT       = Color.rgb(244, 237, 222);
-    private static final int MANGO_TOP       = Color.rgb(255, 228, 72);
-    private static final int MANGO_BOT       = Color.rgb(255, 162, 24);
-    private static final int CORAL_TOP       = Color.rgb(255, 122, 152);
-    private static final int CORAL_BOT       = Color.rgb(236, 58, 102);
-    private static final int MINT_TOP        = Color.rgb(72, 242, 174);
-    private static final int MINT_BOT        = Color.rgb(16, 185, 129);
-    private static final int SKY_TOP         = Color.rgb(78, 218, 255);
-    private static final int SKY_BOT         = Color.rgb(24, 152, 244);
-    private static final int BERRY_TOP       = Color.rgb(190, 128, 255);
-    private static final int BERRY_BOT       = Color.rgb(138, 68, 236);
+    // Curated Nintendo Candy-Wonderland Palette (Bright, Joyful & Zero Muddy Ochre/Black!)
+    private static final int CANDY_INK       = Color.rgb(66, 44, 108);   // #422C6C rich berry-plum ink (softer & sweeter!)
+    private static final int CANDY_SHADOW    = Color.argb(145, 66, 44, 108);
+    private static final int CREAM_TOP       = Color.rgb(255, 254, 250);
+    private static final int CREAM_BOT       = Color.rgb(252, 242, 236); // Warm strawberry-cream blush
+    private static final int MANGO_TOP       = Color.rgb(255, 242, 118); // Radiant sunny lemon-cream!
+    private static final int MANGO_BOT       = Color.rgb(255, 194, 58);  // Warm honey-gold (never muddy brown-ochre!)
+    private static final int CORAL_TOP       = Color.rgb(255, 134, 178); // Juicy sakura-strawberry pink!
+    private static final int CORAL_BOT       = Color.rgb(248, 72, 128);
+    private static final int MINT_TOP        = Color.rgb(92, 245, 196);
+    private static final int MINT_BOT        = Color.rgb(36, 204, 156);
+    private static final int SKY_TOP         = Color.rgb(104, 226, 255);
+    private static final int SKY_BOT         = Color.rgb(46, 168, 250);
+    private static final int BERRY_TOP       = Color.rgb(202, 146, 255);
+    private static final int BERRY_BOT       = Color.rgb(152, 88, 244);
 
     private Bitmap portraitBmp;
     private final Paint pFill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -734,17 +734,17 @@ public class HudOverlayView extends View {
         float vpy = H * 0.52f;
         float maxR = (float) Math.hypot(W * 0.62f, H * 0.62f);
 
-        // 1. Subtle, cinematic aerodynamic edge vignette (keeps center 100% crystal clear!)
+        // 1. Subtle, dreamy pastel sakura-peach outer edge glow (keeps center 100% crystal clear!)
         if (b > 0.02f) {
-            int aEdge = (int) (72 * b);
+            int aEdge = (int) (64 * b);
             pFill.setShader(new RadialGradient(vpx, vpy, maxR,
-                new int[] { Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(aEdge, 56, 205, 255) },
+                new int[] { Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(aEdge, 255, 168, 214) },
                 new float[] { 0.0f, 0.68f, 1.0f }, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, W, H, pFill);
             pFill.setShader(null);
         }
 
-        // 2. 56 Ultra-Fine Feathered Mario-Kart 8 Radial Motion-Blur Hairlines (ZERO thick flat triangles!)
+        // 2. 56 Ultra-Fine Feathered Mario-Kart 8 Radial Motion-Blur Hairlines (Pearl-White + Pastel Sakura + Lemon-Cream!)
         if (b > 0.04f) {
             final int N = 56;
             pStroke.setStrokeCap(Paint.Cap.ROUND);
@@ -763,7 +763,10 @@ public class HudOverlayView extends View {
                 float y1 = vpy + sinA * rEnd;
 
                 int alpha = (int) (b * (105 + 65 * (1f - phase)));
-                int tipCol = ((i & 3) == 0) ? Color.argb(alpha, 150, 238, 255) : Color.argb(alpha, 255, 255, 255);
+                int tipCol;
+                if ((i % 4) == 0) tipCol = Color.argb(alpha, 255, 190, 224);      // Pastel Sakura Pink
+                else if ((i % 4) == 2) tipCol = Color.argb(alpha, 255, 242, 168); // Sunny Lemon Cream
+                else tipCol = Color.argb(alpha, 255, 255, 255);                   // Pure Pearl White
                 pStroke.setShader(new LinearGradient(x0, y0, x1, y1, Color.TRANSPARENT, tipCol, Shader.TileMode.CLAMP));
                 pStroke.setStrokeWidth((1.4f + ((i * 5) % 3) * 0.9f) * s * (0.6f + 0.4f * b));
                 c.drawLine(x0, y0, x1, y1, pStroke);
@@ -771,10 +774,10 @@ public class HudOverlayView extends View {
             pStroke.setShader(null);
         }
 
-        // 3. Delicate soft ignition luminance pulse on first 0.16s (never blinding!)
+        // 3. Delicate warm sunlit ignition luminance pulse on first 0.16s (never blinding!)
         if (boostFlash > 0.01f) {
             float fu = Math.min(1f, boostFlash / 0.16f);
-            pFill.setColor(Color.argb((int) (fu * 42), 255, 252, 235));
+            pFill.setColor(Color.argb((int) (fu * 38), 255, 246, 248));
             c.drawRect(0, 0, W, H, pFill);
         }
     }
@@ -933,11 +936,11 @@ public class HudOverlayView extends View {
         c.rotate(-4.0f, ccx, ccy);
         c.scale(comboPop, comboPop, ccx, ccy);
         drawCandyPill(c, ccx - cw * 0.5f, ccy - ch * 0.5f, ccx + cw * 0.5f, ccy + ch * 0.5f, 34 * s,
-            MANGO_TOP, Color.rgb(255, 134, 62), 4.8f * s, 6.5f * s);
+            MANGO_TOP, CORAL_TOP, 4.8f * s, 6.5f * s);
         drawOutlinedText(c, "x" + Math.max(1, combo), ccx - cw * 0.5f + 24 * s, ccy + 24 * s, 66 * s,
             tfCandyTitle, Paint.Align.LEFT, Color.WHITE, CANDY_INK, 9.0f * s, 3.0f * s);
         drawOutlinedText(c, combo >= 4 ? "超厉害!" : "连击!", ccx + cw * 0.5f - 22 * s, ccy - 4 * s, 28 * s,
-            tfCandyTitle, Paint.Align.RIGHT, Color.rgb(255, 250, 190), CANDY_INK, 5.5f * s, 2.0f * s);
+            tfCandyTitle, Paint.Align.RIGHT, Color.rgb(255, 252, 200), CANDY_INK, 5.5f * s, 2.0f * s);
         drawOutlinedText(c, kidsMode ? "宝宝模式" : "挑战模式", ccx + cw * 0.5f - 22 * s, ccy + 28 * s, 20 * s,
             tfCandyBold, Paint.Align.RIGHT, Color.WHITE, CANDY_INK, 4.5f * s, 1.5f * s);
         c.restore();
@@ -950,7 +953,7 @@ public class HudOverlayView extends View {
             float bx0 = (W - bw) * 0.5f;
             float by0 = 172 * s;
             float bh = 58 * s;
-            drawCandyPill(c, bx0, by0, bx0 + bw, by0 + bh, 29 * s, MANGO_TOP, MANGO_BOT, 4.2f * s, 5.5f * s);
+            drawCandyPill(c, bx0, by0, bx0 + bw, by0 + bh, 29 * s, CORAL_TOP, BERRY_TOP, 4.2f * s, 5.5f * s);
             drawSparkle4(c, bx0 + 30 * s, by0 + bh * 0.5f, 13 * s, Color.WHITE, s);
             drawSparkle4(c, bx0 + bw - 30 * s, by0 + bh * 0.5f, 13 * s, Color.WHITE, s);
             drawOutlinedText(c, banner, W * 0.5f, by0 + 39 * s, 26 * s,
@@ -1058,9 +1061,9 @@ public class HudOverlayView extends View {
         c.scale(spdScale, spdScale, spdL + spdW * 0.5f, spdT + spdH * 0.5f);
         drawCandyPill(c, spdL, spdT, spdL + spdW, spdT + spdH, 27 * s,
             boosting ? CORAL_TOP : CREAM_TOP,
-            boosting ? MANGO_BOT : CREAM_BOT, 4.0f * s, 5.0f * s);
+            boosting ? CORAL_BOT : CREAM_BOT, 4.0f * s, 5.0f * s);
         drawOutlinedText(c, String.valueOf(speedKmh), spdL + 112 * s, spdT + 38 * s, boosting ? 36 * s : 31 * s,
-            tfCandyTitle, Paint.Align.RIGHT, boosting ? Color.rgb(255, 252, 190) : Color.rgb(24, 152, 244),
+            tfCandyTitle, Paint.Align.RIGHT, boosting ? Color.rgb(255, 250, 185) : Color.rgb(46, 168, 250),
             CANDY_INK, 6.2f * s, 2.0f * s);
         drawOutlinedText(c, "KM/H", spdL + 120 * s, spdT + 36 * s, 18 * s,
             tfCandyBold, Paint.Align.LEFT, boosting ? Color.WHITE : CANDY_INK,
@@ -1074,12 +1077,12 @@ public class HudOverlayView extends View {
         c.scale(btnPop, btnPop, boostCx, boostCy);
         if (boosting || ready) {
             pFill.setShader(null);
-            pFill.setColor(boosting ? Color.argb(145, 255, 230, 82) : Color.argb(85, 78, 224, 255));
+            pFill.setColor(boosting ? Color.argb(145, 255, 188, 224) : Color.argb(95, 118, 232, 255));
             c.drawCircle(boostCx, boostCy, boostR + 13 * s, pFill);
         }
         drawCandyCircle(c, boostCx, boostCy, boostR,
-            boosting ? CORAL_TOP : (ready ? MANGO_TOP : Color.rgb(198, 204, 224)),
-            boosting ? Color.rgb(255, 118, 28) : (ready ? MANGO_BOT : Color.rgb(154, 162, 186)),
+            boosting ? CORAL_TOP : (ready ? MANGO_TOP : Color.rgb(206, 210, 232)),
+            boosting ? CORAL_BOT : (ready ? MANGO_BOT : Color.rgb(168, 174, 204)),
             5.0f * s, 6.5f * s);
 
         // Circular Nitro Charge Arc around the Boost Button!

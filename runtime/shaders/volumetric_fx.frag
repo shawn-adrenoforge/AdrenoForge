@@ -102,66 +102,68 @@ void main() {
         col = mix(col * scan, vec3(1.0, 0.92, 0.65), border * 0.75) * 1.35;
         alpha = clamp(alpha * 0.65 + border * 0.45, 0.0, 0.92);
     } else if (shape < 6.5) {
-        // === SHAPE 6: PROCEDURAL TURBULENT JET AFTERBURNER FLAME ===
+        // === SHAPE 6: RADIANT CANDY-STARLIGHT TURBULENT JET AFTERBURNER FLAME ===
         // uv.y = 0 at nozzle exit -> 1 at flame tip; uv.x = 0..1 seamless around circumference
         vec3 N = normalize(inNormal);
         vec3 V = normalize(uScene.cameraPosAndTime.xyz - inWorldPos);
         float facing = clamp(abs(dot(N, V)), 0.0, 1.0);
         // Seamless radial noise scrolling rapidly backward along the plume
         float ang = uv.x * 6.2831853;
-        vec2 flowUV = vec2(cos(ang) * 1.65 + sin(ang) * 0.85, uv.y * 5.2 - time * 24.0);
+        vec2 flowUV = vec2(cos(ang) * 1.65 + sin(ang) * 0.85, uv.y * 5.0 - time * 24.0);
         float turb = vfbm(flowUV);
-        // Turbulent flame tongues erode the tail organically so there is ZERO hard plastic cone tip!
-        float tipMask = smoothstep(1.0, 0.18, uv.y + (turb - 0.48) * 0.42);
-        float baseMask = smoothstep(0.0, 0.07, uv.y);
-        // Soft silhouette falloff so the plume reads like real volumetric plasma fire
-        float edgeSoft = pow(facing, 0.62);
-        // Standing Mach-diamond shock nodes inside the supersonic core
-        float machDiamonds = pow(max(0.0, sin(uv.y * 22.0 - time * 14.0)), 4.0) * (1.0 - uv.y) * 0.45;
-        // Blackbody temperature ramp: white-cyan core -> vibrant blue/orange mid -> deep fiery tail
-        float heat = clamp((1.0 - uv.y * 0.92) + (turb - 0.5) * 0.30 + machDiamonds, 0.0, 1.0);
-        vec3 hotCore = vec3(1.00, 0.98, 0.90);
-        vec3 midCol  = col; // Caller passes electric Mario-Kart cyan-blue or blazing amber-orange
-        vec3 tailCol = mix(vec3(1.00, 0.24, 0.05), vec3(0.45, 0.14, 1.00), inEmissionMat.y);
-        vec3 flameRGB = mix(tailCol, midCol, smoothstep(0.10, 0.55, heat));
-        flameRGB = mix(flameRGB, hotCore, smoothstep(0.62, 0.96, heat) * (0.45 + 0.55 * facing));
-        float finalA = clamp(tipMask * baseMask * edgeSoft * (0.78 + 0.32 * turb) * alpha, 0.0, 0.96);
+        // Organic turbulent tongues dissolving the tail cleanly (zero hard plastic cone!)
+        float tipMask = smoothstep(1.0, 0.20, uv.y + (turb - 0.48) * 0.40);
+        float baseMask = smoothstep(0.0, 0.06, uv.y);
+        float edgeSoft = pow(facing, 0.56);
+        // Sparkling Mach-diamond energy pulses inside the jet core
+        float machDiamonds = pow(max(0.0, sin(uv.y * 20.0 - time * 14.0)), 4.0) * (1.0 - uv.y) * 0.42;
+        float heat = clamp((1.0 - uv.y * 0.86) + (turb - 0.5) * 0.26 + machDiamonds, 0.0, 1.0);
+        // Analogous luminous candy-starlight gradient (ZERO dark brown/gray/black soot!)
+        // mode=0: Pearl-White -> Sunny Honey-Gold -> Juicy Sakura-Strawberry Pink
+        // mode=1: Pearl-White -> Sparkling Sky-Aqua -> Dreamy Cotton-Candy Lavender-Pink
+        vec3 hotCore = vec3(1.00, 1.00, 0.96);
+        vec3 midCol  = max(col, vec3(0.42));
+        vec3 tailCol = mix(vec3(1.00, 0.46, 0.74), vec3(0.86, 0.56, 1.00), clamp(inEmissionMat.y, 0.0, 1.0));
+        vec3 flameRGB = mix(tailCol, midCol, smoothstep(0.08, 0.56, heat));
+        flameRGB = mix(flameRGB, hotCore, smoothstep(0.58, 0.94, heat) * (0.50 + 0.50 * facing));
+        // Guarantee luminous pastel brightness so daytime alpha-blending NEVER looks like black smoke!
+        flameRGB = max(flameRGB, vec3(0.52, 0.40, 0.56));
+        float finalA = clamp(tipMask * baseMask * edgeSoft * (0.76 + 0.30 * turb) * alpha, 0.0, 0.92);
         col = flameRGB;
         alpha = finalA;
     } else if (shape < 7.5) {
-        // === SHAPE 7: SILKY CONTINUOUS AERODYNAMIC SPEED RIBBON ===
+        // === SHAPE 7: SILKY LUMINOUS CANDY AERODYNAMIC SPEED RIBBON ===
         // uv.x = 0 (tail) .. 1 (nozzle/kart), uv.y = 0..1 across width
         float d = abs(uv.y - 0.5) * 2.0;
-        float body = exp(-d * d * 4.5);
-        float core = exp(-d * d * 20.0);
-        // High-speed translucent flow lines racing backward along the ribbon
-        float flow = 0.72 + 0.28 * vnoise(vec2(uv.x * 14.0 - time * 26.0, uv.y * 3.0));
-        float lenFade = pow(clamp(uv.x, 0.0, 1.0), 1.35) * smoothstep(1.0, 0.90, uv.x);
-        vec3 ribCol = mix(col, vec3(1.0, 0.98, 0.88), core * 0.72);
-        col = ribCol * (0.95 + 0.25 * flow);
-        alpha = clamp(body * lenFade * flow * alpha, 0.0, 0.88);
+        float body = exp(-d * d * 4.2);
+        float core = exp(-d * d * 18.0);
+        float flow = 0.78 + 0.22 * vnoise(vec2(uv.x * 14.0 - time * 26.0, uv.y * 3.0));
+        float lenFade = pow(clamp(uv.x, 0.0, 1.0), 1.30) * smoothstep(1.0, 0.90, uv.x);
+        vec3 ribCol = mix(max(col, vec3(0.48)), vec3(1.00, 0.99, 0.96), core * 0.76);
+        col = clamp(ribCol * (0.96 + 0.14 * flow), 0.0, 1.0);
+        alpha = clamp(body * lenFade * flow * alpha, 0.0, 0.82);
     } else if (shape < 8.5) {
-        // === SHAPE 8: TRANSLUCENT FRESNEL MACH CONDENSATION VAPOR (CONES & SHOCK RINGS) ===
+        // === SHAPE 8: TRANSLUCENT IRIDESCENT CLOUD-CRYSTAL MACH VAPOR ===
         vec3 N = normalize(inNormal);
         vec3 V = normalize(uScene.cameraPosAndTime.xyz - inWorldPos);
         float ndv = abs(dot(N, V));
         float fres = pow(1.0 - clamp(ndv, 0.0, 1.0), 1.65);
         float ang = uv.x * 6.2831853;
-        float wisp = 0.55 + 0.45 * vnoise(vec2(cos(ang) * 2.4 + time * 4.0, uv.y * 4.5 - time * 18.0));
+        float wisp = 0.58 + 0.42 * vnoise(vec2(cos(ang) * 2.4 + time * 4.0, uv.y * 4.5 - time * 18.0));
         float vFade = smoothstep(0.0, 0.22, uv.y) * smoothstep(1.0, 0.14, uv.y);
-        // Subtle iridescent air-refraction highlight on grazing silhouette edge (never a solid plastic hoop!)
-        vec3 vaporCol = mix(col, vec3(0.96, 0.99, 1.0), 0.52 + 0.35 * fres);
+        // Pure luminous pearl-pastel air condensation (zero gray tint!)
+        vec3 vaporCol = mix(max(col, vec3(0.68)), vec3(1.00, 0.99, 1.00), 0.62 + 0.34 * fres);
         col = vaporCol;
-        alpha = clamp((0.16 + 0.84 * fres) * vFade * wisp * alpha, 0.0, 0.62);
+        alpha = clamp((0.14 + 0.86 * fres) * vFade * wisp * alpha, 0.0, 0.54);
     } else {
-        // === SHAPE 9: SOFT GLOWING SPARK / TAPERED WIND-WISP QUAD ===
+        // === SHAPE 9: SOFT JEWEL-BRIGHT CANDY SPARK / AIRY WIND-WISP ===
         vec2 p = (uv - 0.5) * 2.0;
         float core = exp(-(p.x * p.x * 6.0 + p.y * p.y * 12.0));
         float glow = exp(-(p.x * p.x * 2.2 + p.y * p.y * 4.5)) * 0.55;
         float edgeCut = smoothstep(1.0, 0.62, max(abs(p.x), abs(p.y)));
         float inten = (core + glow) * edgeCut;
-        col = mix(col, vec3(1.0, 0.99, 0.92), clamp(core * 0.75, 0.0, 0.85));
-        alpha = clamp(inten * alpha, 0.0, 0.95);
+        col = mix(max(col, vec3(0.52)), vec3(1.00, 1.00, 0.96), clamp(core * 0.78, 0.0, 0.88));
+        alpha = clamp(inten * alpha, 0.0, 0.92);
     }
 
     outColor = vec4(col, alpha);

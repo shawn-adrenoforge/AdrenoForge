@@ -63,42 +63,42 @@ void main() {
         float beatP = uScene.themeParams.z;
         float boostI = clamp(uScene.themeParams.w, 0.0, 1.0);
 
-        // 6 cheerful macaron sky palettes per chapter (default Lv.01: Sunny Mario Wonder Blue Sky!)
-        vec3 topCol = vec3(0.10, 0.58, 0.98); // Vivid azure cerulean
-        vec3 midCol = vec3(0.36, 0.82, 1.00); // Bright turquoise sky
-        vec3 botCol = vec3(0.86, 0.97, 1.00); // Creamy sunlit horizon
-        vec3 sunCol = vec3(1.00, 0.96, 0.72);
-        vec3 cloudShade = vec3(0.76, 0.89, 0.99);
+        // 6 cheerful macaron sky palettes per chapter (default Lv.01: Sunny Mario Wonder Sky + Creamy Peach Horizon!)
+        vec3 topCol = vec3(0.18, 0.64, 0.99); // Bright cheerful Nintendo cerulean
+        vec3 midCol = vec3(0.50, 0.86, 1.00); // Airy cotton-candy sky blue
+        vec3 botCol = vec3(1.00, 0.94, 0.93); // Warm creamy sunlit peach-blush horizon!
+        vec3 sunCol = vec3(1.00, 0.97, 0.78);
+        vec3 cloudShade = vec3(0.84, 0.87, 0.99);
 
         if (biome > 0.5 && biome < 1.5) { // Ch.2: Golden Tropical Sunset
-            topCol = vec3(0.24, 0.54, 0.96);
-            midCol = vec3(1.00, 0.66, 0.54);
-            botCol = vec3(1.00, 0.92, 0.72);
-            cloudShade = vec3(0.98, 0.78, 0.76);
+            topCol = vec3(0.28, 0.58, 0.98);
+            midCol = vec3(1.00, 0.72, 0.64);
+            botCol = vec3(1.00, 0.94, 0.80);
+            cloudShade = vec3(0.98, 0.82, 0.84);
         } else if (biome >= 1.5 && biome < 2.5) { // Ch.3: Cotton-Candy Pastel
-            topCol = vec3(0.36, 0.62, 0.99);
-            midCol = vec3(0.96, 0.68, 0.92);
-            botCol = vec3(0.99, 0.91, 0.96);
-            cloudShade = vec3(0.88, 0.76, 0.96);
+            topCol = vec3(0.42, 0.68, 0.99);
+            midCol = vec3(0.98, 0.74, 0.94);
+            botCol = vec3(1.00, 0.93, 0.97);
+            cloudShade = vec3(0.90, 0.80, 0.97);
         } else if (biome >= 2.5 && biome < 3.5) { // Ch.4: Mint Lagoon Soda
-            topCol = vec3(0.08, 0.68, 0.88);
-            midCol = vec3(0.34, 0.92, 0.86);
-            botCol = vec3(0.86, 0.99, 0.95);
-            cloudShade = vec3(0.72, 0.94, 0.92);
+            topCol = vec3(0.14, 0.74, 0.92);
+            midCol = vec3(0.44, 0.94, 0.88);
+            botCol = vec3(0.90, 0.99, 0.96);
+            cloudShade = vec3(0.78, 0.95, 0.94);
         } else if (biome >= 3.5 && biome < 4.5) { // Ch.5: Berry Starlight
-            topCol = vec3(0.32, 0.28, 0.84);
-            midCol = vec3(0.76, 0.44, 0.92);
-            botCol = vec3(1.00, 0.78, 0.88);
-            cloudShade = vec3(0.82, 0.72, 0.96);
+            topCol = vec3(0.38, 0.36, 0.88);
+            midCol = vec3(0.82, 0.54, 0.95);
+            botCol = vec3(1.00, 0.84, 0.92);
+            cloudShade = vec3(0.86, 0.78, 0.97);
         } else if (biome >= 4.5) { // Ch.6: Rainbow Boss Sky Kingdom
-            topCol = vec3(0.18, 0.46, 0.98);
-            midCol = vec3(0.55, 0.72, 1.00);
-            botCol = vec3(1.00, 0.90, 0.76);
-            cloudShade = vec3(0.84, 0.84, 0.99);
+            topCol = vec3(0.24, 0.54, 0.99);
+            midCol = vec3(0.62, 0.78, 1.00);
+            botCol = vec3(1.00, 0.92, 0.84);
+            cloudShade = vec3(0.86, 0.86, 0.99);
         }
 
         float h = clamp(uv.y, 0.0, 1.0);
-        vec3 sky = (h < 0.52) ? mix(topCol, midCol, h / 0.52) : mix(midCol, botCol, (h - 0.52) / 0.48);
+        vec3 sky = (h < 0.54) ? mix(topCol, midCol, h / 0.54) : mix(midCol, botCol, (h - 0.54) / 0.46);
 
         // Cheerful stylized cartoon sun + concentric pastel halo rings pulsing gently with the beat!
         vec2 sunPos = vec2(0.78, 0.21);
@@ -108,29 +108,30 @@ void main() {
         float sunRing1 = smoothstep(0.195 + beatP * 0.018 + boostI * 0.04, 0.182 + beatP * 0.018, sr) * 0.32;
         float sunRing2 = smoothstep(0.28 + beatP * 0.022 + boostI * 0.06, 0.265 + beatP * 0.022, sr) * 0.14;
         sky = mix(sky, sunCol, clamp(sunRing1 + sunRing2, 0.0, 0.55));
-        sky = mix(sky, vec3(1.0, 0.99, 0.88), sunCore);
+        sky = mix(sky, vec3(1.0, 0.99, 0.90), sunCore);
 
         // Subtle sunlit sky diagonal candy rays
         float rayAngle = atan(sd.y, sd.x) + t * 0.12;
         float rays = smoothstep(0.55, 0.95, sin(rayAngle * 10.0)) * smoothstep(0.75, 0.12, sr) * (0.09 + boostI * 0.07);
-        sky += vec3(1.0, 0.98, 0.88) * rays;
+        sky += vec3(1.0, 0.98, 0.90) * rays;
 
         // 2 Parallax layers of crisp stylized Nintendo fluffy clouds (steady scroll speed, zero teleport!)
         float cBack = cloud_layer(uv, 0.42, 3.2, 0.022, t, 1.7);
         float mBack = smoothstep(0.015, -0.008, cBack);
-        vec3 colBack = mix(vec3(0.99, 0.99, 1.0), cloudShade, smoothstep(0.36, 0.48, uv.y) * 0.65);
+        vec3 colBack = mix(vec3(1.00, 0.99, 1.00), cloudShade, smoothstep(0.36, 0.48, uv.y) * 0.55);
         sky = mix(sky, colBack, mBack * 0.88);
 
         float cFront = cloud_layer(uv, 0.58, 2.3, 0.042, t, 5.3);
         float mFront = smoothstep(0.014, -0.008, cFront);
-        vec3 colFront = mix(vec3(1.0, 1.0, 1.0), cloudShade, smoothstep(0.52, 0.65, uv.y) * 0.72);
+        vec3 colFront = mix(vec3(1.00, 1.00, 1.00), cloudShade, smoothstep(0.52, 0.65, uv.y) * 0.62);
         sky = mix(sky, colFront, mFront * 0.96);
 
-        // Subtle atmospheric sky energy lift on outer horizon during Super Turbo
+        // Subtle cheerful pastel sakura-aqua sky radiance on outer edges during Super Turbo
         if (boostI > 0.01) {
             vec2 cOff = (uv - vec2(0.50, 0.52)) * vec2(1.77, 1.0);
             float edgeMask = smoothstep(0.45, 1.05, length(cOff));
-            sky += vec3(0.18, 0.62, 0.95) * edgeMask * boostI * 0.14;
+            vec3 boostGlow = mix(vec3(1.00, 0.68, 0.84), vec3(0.55, 0.92, 1.00), uv.x);
+            sky += boostGlow * edgeMask * boostI * 0.14;
         }
 
         // Soft warm pastel horizon glow at bottom
