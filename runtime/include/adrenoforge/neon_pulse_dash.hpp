@@ -96,6 +96,17 @@ struct NpdObject {
     bool flag = false; // broken / taken / used / ceiling-mount
     float base_x = 0.0f;
     float phase = 0.0f;
+    bool smashed = false; // Physically shattered into flying 3D shards during Turbo Boost!
+};
+
+struct NpdSmashChunk {
+    float x, y, z;
+    float vx, vy, vz;
+    float rx, ry, rz;
+    float wrx, wry, wrz;
+    float r, g, b;
+    float size;
+    float life, max_life;
 };
 
 struct NpdShockRing {
@@ -223,6 +234,7 @@ public:
     bool practice_mode = false;
     bool iron_pulse_1cc = true; // True until player hits a relay/dies
     bool chase_camera = false;
+    bool user_cam_override = false; // Respect player's L1 camera choice across levels!
     int attempt = 1;
     int score = 0;
     int combo = 1;
@@ -257,6 +269,7 @@ public:
     std::vector<NpdCheckpoint> checkpoints;
     std::vector<Vec3f> trail;
     std::vector<NpdParticle> particles;
+    std::vector<NpdSmashChunk> smash_chunks;
     std::vector<NpdShockRing> shock_rings;
     std::vector<NpdSfxEvent> sfx_queue;
 
@@ -338,6 +351,30 @@ public:
         }
     }
 
+    void emit_smash_chunks(float x, float y, float z, float fwd_spd,
+                           float r1, float g1, float b1, float r2, float g2, float b2, int count = 16) {
+        for (int i = 0; i < count; ++i) {
+            if (smash_chunks.size() >= 110) smash_chunks.erase(smash_chunks.begin());
+            bool alt = (i & 1) != 0;
+            float side = ((i % 2 == 0) ? 1.0f : -1.0f) * (2.8f + rand01() * 6.5f);
+            // Blast shards FORWARD (+X) faster than the kart + UPWARD (+Y) so they explode visibly across the screen!
+            float vx = fwd_spd * (1.28f + rand01() * 0.55f) + 3.5f + rand01() * 8.0f;
+            float vy = 5.2f + rand01() * 8.5f;
+            float sz = 0.19f + rand01() * 0.19f;
+            float life = 0.78f + rand01() * 0.42f;
+            smash_chunks.push_back({
+                x + (rand01() - 0.5f) * 0.55f,
+                std::max(0.35f, y + (rand01() - 0.5f) * 0.65f),
+                z + (rand01() - 0.5f) * 0.55f,
+                vx, vy, side,
+                rand01() * 6.28f, rand01() * 6.28f, rand01() * 6.28f,
+                (rand01() - 0.5f) * 20.0f, (rand01() - 0.5f) * 20.0f, (rand01() - 0.5f) * 20.0f,
+                alt ? r2 : r1, alt ? g2 : g1, alt ? b2 : b1,
+                sz, life, life
+            });
+        }
+    }
+
     void load_level(int idx, Physics3DWorld* phys = nullptr) {
         level_index = ((idx % 18) + 18) % 18;
         const auto& m = current_meta();
@@ -346,7 +383,7 @@ public:
         speed = base_lvl_speed * (kids_mode ? 0.72f : 1.0f);
         // Mario-Kart ~85s race length in Kids Mode; full ~3-minute endurance course in Challenge Mode!
         course_len = kids_mode ? (speed * (82.0f + m.stars * 3.5f)) : (base_lvl_speed * m.duration_sec);
-        chase_camera = m.default_chase_cam;
+        if (!user_cam_override) chase_camera = m.default_chase_cam;
         attempt = 1;
         iron_pulse_1cc = true;
         hearts = max_hearts;
@@ -376,9 +413,9 @@ public:
         djump_spin_timer = 0.0f;
         double_jumped = false;
         dash_timer = 0.0f;
-        dash_max_dur = 0.68f;
+        dash_max_dur = 1.55f;
         dash_cd = 0.0f;
-        dash_cd_max = kids_mode ? 0.72f : 0.95f;
+        dash_cd_max = kids_mode ? 0.65f : 0.90f;
         boost_flash = 0.0f;
         boost_ring_accum = 0.0f;
         slamming = false;
@@ -402,6 +439,7 @@ public:
         driver_lean_spring.reset(0.0f);
         wheel_spin_rad = 0.0f;
         trail.clear();
+        smash_chunks.clear();
         shock_rings.clear();
         if (!use_cp) {
             score = 0;
@@ -414,6 +452,7 @@ public:
             has_shield = false;
             boss_hp = boss_max_hp;
             for (auto& o : objects) {
+                o.smashed = false;
                 if (o.type == NpdObjType::Barrier || o.type == NpdObjType::Shard ||
                     o.type == NpdObjType::Orb || o.type == NpdObjType::BossNode ||
                     o.type == NpdObjType::BoostPad ||
@@ -793,24 +832,31 @@ public:
         if (dead) return;
         if (!from_pad && (dash_cd > 0.0f || dash_timer > 0.0f)) return;
         bool on_beat = from_pad || is_on_beat();
-        dash_max_dur = from_pad ? 0.74f : (on_beat ? 0.78f : 0.64f);
-        dash_timer = dash_max_dur;
-        dash_cd_max = kids_mode ? 0.72f : 0.95f;
+        float new_dur = from_pad ? 1.75f : (on_beat ? 1.85f : 1.55f);
+        // Chaining Rainbow Boost Pads extends the super-speed rush up to 2.05s!
+        if (from_pad && dash_timer > 0.0f) {
+            dash_timer = std::min(2.05f, std::max(dash_timer + 0.85f, new_dur));
+            dash_max_dur = std::max(dash_max_dur, dash_timer);
+        } else {
+            dash_max_dur = new_dur;
+            dash_timer = dash_max_dur;
+        }
+        dash_cd_max = kids_mode ? 0.65f : 0.90f;
         dash_cd = from_pad ? 0.0f : dash_cd_max;
         boost_flash = 0.16f;
         boost_ring_accum = 0.0f;
-        hitstop_timer = 0.024f; // Crisp 1.5-frame ignition punch before launch
-        shake = kids_mode ? 0.12f : 0.20f;
+        hitstop_timer = 0.022f; // Crisp ignition punch before launch
+        shake = kids_mode ? 0.12f : 0.18f;
         kart_wheelie_spring.velocity += 5.4f;  // Natural Mario-Kart front-wheel lift!
         squash_spring.velocity -= 4.4f;        // Coiled rear-suspension squat -> rebound!
         driver_lean_spring.velocity -= 6.8f;   // Mochi-Bot jolted back into seat by G-force!
         pvy = std::max(pvy, 0.0f);
         slamming = false;
         air_jumps_left = 1;
-        sfx_queue.push_back({"sfx_dash", 0.98f, from_pad ? 1.18f : (on_beat ? 1.14f : 1.04f)});
+        sfx_queue.push_back({"sfx_dash", 0.98f, from_pad ? 1.15f : (on_beat ? 1.12f : 1.02f)});
 
         // Single crisp aerodynamic Prandtl-Glauert Mach condensation ring expanding behind the nose!
-        emit_shock_ring(px - 0.10f, py + 0.18f, 0.0f, 2.35f, 0.65f, 0.94f, 1.00f, 0.24f, true);
+        emit_shock_ring(px - 0.10f, py + 0.18f, 0.0f, 2.35f, 0.86f, 0.96f, 1.00f, 0.26f, true);
 
         if (from_pad) {
             combo = std::min(8, combo + 1);
@@ -819,7 +865,7 @@ public:
             beat_flash_timer = 0.34f;
             sfx_queue.push_back({"sfx_beat_perfect", 0.72f, 1.12f});
             banner = "🌈 踩中彩虹加速带！极速起飞啦！！";
-            banner_timer = 1.25f;
+            banner_timer = 1.45f;
         } else if (on_beat) {
             perfect_beats++;
             combo = std::min(8, combo + 1);
@@ -828,26 +874,51 @@ public:
             beat_flash_timer = 0.36f;
             sfx_queue.push_back({"sfx_beat_perfect", 0.72f, 1.06f});
             banner = "⚡ 完美节拍！超级彩虹冲刺！！";
-            banner_timer = 1.2f;
+            banner_timer = 1.40f;
         } else {
             banner = "🔥 超级氮气冲刺！冲呀！！";
-            banner_timer = 1.05f;
+            banner_timer = 1.25f;
         }
 
-        // Focused directional rear-exhaust plasma & tire burnout spark jets (shoots strictly backward -X!)
+        // Focused directional rear-exhaust candy-starlight spark jets (shoots strictly backward -X!)
         for (int i = 0; i < 26; ++i) {
             float side = (i & 1) ? 0.26f : -0.26f;
             float spd_b = 10.5f + rand01() * 14.0f;
             float vy_b = 0.8f + rand01() * 3.8f;
             float vz_b = side * (1.2f + rand01() * 3.2f) + (rand01() - 0.5f) * 1.4f;
-            bool is_blue = (i % 3 == 0);
+            bool is_pink = (i % 2 == 0);
             emit_particle(px - 0.78f, py - 0.04f, side,
                           -spd_b, vy_b, vz_b,
-                          is_blue ? 0.24f : 1.00f, is_blue ? 0.86f : 0.72f, is_blue ? 1.00f : 0.16f,
+                          1.00f, is_pink ? 0.54f : 0.90f, is_pink ? 0.82f : 0.36f,
                           0.11f + rand01() * 0.07f, 0.26f + rand01() * 0.16f, -11.5f);
         }
         if (phys && jolt_piston_body != 0xFFFFFFFFu) {
             phys->impulse_body(jolt_piston_body, {0.0f, 340.0f, 0.0f});
+        }
+    }
+
+    // Physically smash & shatter ANY hazard hit during Turbo Boost into flying 3D chunks + sparks + shockwave!
+    void smash_obstacle(NpdObject& o, Physics3DWorld* phys, float cur_spd,
+                        float hit_x, float hit_y,
+                        float r1, float g1, float b1, float r2, float g2, float b2,
+                        const char* msg) {
+        o.smashed = true;
+        if (o.type != NpdObjType::Saw) o.flag = true;
+        combo = std::min(8, combo + 1);
+        if (combo > max_combo) max_combo = combo;
+        score += 320 * combo;
+        hitstop_timer = 0.022f;
+        shake = kids_mode ? 0.16f : 0.24f;
+        squash_spring.velocity -= 3.2f; // Tactile bumper crunch!
+        sfx_queue.push_back({"sfx_hit_heavy", 0.92f, 1.12f + rand01() * 0.16f});
+        emit_shock_ring(hit_x, hit_y, 0.0f, 2.95f, r1, g1, b1, 0.36f, true);
+        emit_burst(hit_x, hit_y, 0.0f, r1, g1, b1, 24, 11.5f, 0.15f, 0.50f, -14.0f);
+        emit_burst(hit_x, hit_y, 0.0f, r2, g2, b2, 18, 9.5f, 0.14f, 0.46f, -12.0f);
+        emit_smash_chunks(hit_x, hit_y, 0.0f, cur_spd, r1, g1, b1, r2, g2, b2, 16);
+        if (phys) phys->spawn_debris_burst(hit_x, hit_y, 0.0f, 10, r1, g1, b1, 1.6f, 11.5f, 0.18f);
+        if (msg && msg[0] != '\0') {
+            banner = msg;
+            banner_timer = 1.25f;
         }
     }
 
@@ -1019,6 +1090,26 @@ public:
             ++i;
         }
 
+        // Update tumbling forward-blasted 3D shattered obstacle chunks!
+        for (size_t i = 0; i < smash_chunks.size(); ) {
+            auto& sc = smash_chunks[i];
+            sc.life -= dt;
+            if (sc.life <= 0.0f) {
+                smash_chunks.erase(smash_chunks.begin() + static_cast<ptrdiff_t>(i));
+                continue;
+            }
+            sc.vy -= 26.0f * dt;
+            sc.x += sc.vx * dt; sc.y += sc.vy * dt; sc.z += sc.vz * dt;
+            sc.rx += sc.wrx * dt; sc.ry += sc.wry * dt; sc.rz += sc.wrz * dt;
+            if (sc.y < sc.size * 0.55f && sc.vy < 0.0f) {
+                sc.y = sc.size * 0.55f;
+                sc.vy = -sc.vy * 0.52f;
+                sc.vx *= 0.82f;
+                sc.vz *= 0.82f;
+            }
+            ++i;
+        }
+
         if (dead) {
             dead_timer -= dt;
             if (dead_timer <= 0.0f) {
@@ -1031,8 +1122,8 @@ public:
 
         bool prev_grounded = grounded;
         float b_norm = (dash_timer > 0.0f) ? std::clamp(dash_timer / std::max(dash_max_dur, 0.01f), 0.0f, 1.0f) : 0.0f;
-        // Explosive rocket surge curve: hits 2.48x on ignition, tapers smoothly through 1.45x tail!
-        float spd_mult = (dash_timer > 0.0f) ? (1.38f + 1.10f * b_norm * b_norm) : 1.0f;
+        // Sustained Mario-Kart rocket surge curve: holds blazing speed across 65% of boost then glides down smoothly!
+        float spd_mult = (dash_timer > 0.0f) ? (1.42f + 0.96f * std::pow(b_norm, 0.72f)) : 1.0f;
         float cur_spd = speed * spd_mult;
         px += cur_spd * dt;
         wheel_spin_rad += cur_spd * dt * (dash_timer > 0.0f ? 6.8f : 4.0f);
@@ -1293,26 +1384,17 @@ public:
                 emit_burst(o.x, o.y, 0.0f, 0.92f, 0.25f, 1.0f, 30, 7.8f, 0.14f, 0.48f, -3.0f);
                 banner = "🧲 超级吸星磁铁启动！水晶都飞过来啦！";
                 banner_timer = 1.5f;
-            } else if ((o.type == NpdObjType::Barrier || o.type == NpdObjType::BossNode) && !o.flag &&
-                       std::fabs(px - o.x) < 0.78f && py > o.y && py < o.y + o.h) {
-                // In Kids Mode, Mochi-Kart automatically triggers Mario-Kart Star-Boost right through barriers!
+            } else if ((o.type == NpdObjType::Barrier || o.type == NpdObjType::BossNode) && !o.flag && !o.smashed &&
+                       std::fabs(px - o.x) < 0.85f && py > o.y && py < o.y + o.h) {
+                // In Kids Mode or during Turbo Boost, smash right through barriers & boss shields into flying chunks!
                 if (dash_timer > 0.0f || kids_mode) {
-                    if (kids_mode && dash_timer < 0.35f) trigger_dash(phys, true);
-                    o.flag = true;
+                    if (kids_mode && dash_timer < 0.45f) trigger_dash(phys, true);
                     dash_cd = 0.0f;
                     air_jumps_left = 1;
-                    hitstop_timer = kids_mode ? 0.024f : 0.040f;
-                    shake = kids_mode ? 0.14f : 0.28f;
-                    combo = std::min(8, combo + 1);
-                    if (combo > max_combo) max_combo = combo;
-                    score += 500 * combo;
                     if (o.type == NpdObjType::BossNode && boss_hp > 0) boss_hp--;
-                    sfx_queue.push_back({"sfx_hit_heavy", 0.90f, 1.18f});
-                    emit_shock_ring(o.x, py, 0.0f, 2.85f, 1.0f, 0.52f, 0.05f, 0.40f, true);
-                    emit_burst(o.x, py, 0.0f, 1.0f, 0.45f, 0.04f, 44, 10.5f, 0.15f, 0.55f, -14.0f);
-                    if (phys) phys->spawn_debris_burst(o.x, py, 0.0f, 10, 1.0f, 0.48f, 0.06f, 2.6f, 10.5f, 0.14f);
-                    banner = (o.type == NpdObjType::BossNode) ? "👑 击中糖果大王啦！太厉害了！" : "⭐ 彩虹星冲破饼干墙！好棒！";
-                    banner_timer = 1.4f;
+                    smash_obstacle(o, phys, cur_spd, o.x, py,
+                                   1.00f, 0.72f, 0.24f, 1.00f, 0.42f, 0.62f,
+                                   (o.type == NpdObjType::BossNode) ? "👑 轰碎糖果大王护盾！太厉害了！" : "💥 砰！撞碎脆皮饼干墙！");
                 } else {
                     kill_player(phys, &o);
                 }
@@ -1327,10 +1409,10 @@ public:
                         py = top; pvy = 0.0f; grounded = true; is_high_jumping = false; slamming = false;
                         double_jumped = false; air_jumps_left = 1;
                         jump_hold_timer = 0.0f; jump_holding_active = false;
-                    } else if (o.type == NpdObjType::Block && py < top - (kids_mode ? 0.95f : 0.72f) && py + 0.4f > o.y && dash_timer <= 0.0f) {
-                        if (kids_mode) {
-                            // Gently hop Mochi-Kart onto the block in Kids Mode instead of crashing into its side!
-                            py = top; pvy = 5.5f; grounded = false; air_jumps_left = 1;
+                    } else if (o.type == NpdObjType::Block && py < top - (kids_mode ? 0.95f : 0.72f) && py + 0.4f > o.y) {
+                        if (dash_timer > 0.0f || kids_mode) {
+                            // Smoothly vault onto the block deck instead of clipping through its front wall!
+                            py = top; pvy = 5.2f; grounded = false; air_jumps_left = 1;
                             sfx_queue.push_back({"sfx_boing", 0.65f, 1.25f});
                         } else {
                             kill_player(phys, &o);
@@ -1366,28 +1448,71 @@ public:
                 sfx_queue.push_back({"sfx_pickup", 0.8f, 1.5f});
                 emit_shock_ring(o.x, o.y, 0.0f, 1.9f, 1.0f, 0.84f, 0.08f, 0.34f);
                 emit_burst(o.x, o.y, 0.0f, 1.0f, 0.82f, 0.05f, 32, 8.2f, 0.14f, 0.46f, -6.0f);
-            } else if ((o.type == NpdObjType::Spike || o.type == NpdObjType::HoverSpike) && !o.flag && dash_timer <= 0.0f &&
-                       std::fabs(px - o.x) < 0.50f * hb && py < 1.30f * hb) {
-                kill_player(phys, &o);
-            } else if (o.type == NpdObjType::SpikeTop && dash_timer <= 0.0f &&
-                       std::fabs(px - o.x) < 0.50f * hb && py > kTrackH - 0.85f * hb) {
-                kill_player(phys, &o);
-            } else if (o.type == NpdObjType::Saw && dash_timer <= 0.0f &&
-                       std::hypot(px - o.x, py - o.y) < 1.22f * hb) {
-                kill_player(phys, &o);
-            } else if (o.type == NpdObjType::Pendulum && !o.flag && dash_timer <= 0.0f &&
-                       std::hypot(px - o.x, py - o.y) < 0.92f * hb) {
-                kill_player(phys, &o);
-            } else if (o.type == NpdObjType::PatrolDrone && !o.flag && dash_timer <= 0.0f &&
-                       std::fabs(px - o.x) < 0.82f * hb && std::fabs(py - o.y) < 0.62f * hb) {
-                kill_player(phys, &o);
-            } else if (o.type == NpdObjType::Crusher && !o.flag && dash_timer <= 0.0f &&
-                       std::fabs(px - o.x) < (o.w * 0.46f + 0.35f) * hb && py > (o.y - 0.32f * hb)) {
-                kill_player(phys, &o);
-            } else if (o.type == NpdObjType::LaserGate && dash_timer <= 0.0f &&
-                       std::fabs(px - o.x) < 0.45f * hb) {
-                bool laser_on = (std::sin(elapsed * o.freq * 3.14159f) > 0.15f);
-                if (laser_on && py < 2.8f * hb) kill_player(phys, &o);
+            } else if ((o.type == NpdObjType::Spike || o.type == NpdObjType::HoverSpike) && !o.flag && !o.smashed) {
+                float r_hit = (dash_timer > 0.0f) ? 1.05f : (0.50f * hb);
+                if (std::fabs(px - o.x) < r_hit && py < (dash_timer > 0.0f ? 1.75f : 1.30f * hb)) {
+                    if (dash_timer > 0.0f) {
+                        smash_obstacle(o, phys, cur_spd, o.x, 0.72f, 1.00f, 0.40f, 0.58f, 1.00f, 0.88f, 0.32f, "💥 砰！撞飞糖果路障！");
+                    } else {
+                        kill_player(phys, &o);
+                    }
+                }
+            } else if (o.type == NpdObjType::SpikeTop && !o.smashed) {
+                float r_hit = (dash_timer > 0.0f) ? 1.05f : (0.50f * hb);
+                if (std::fabs(px - o.x) < r_hit && py > kTrackH - (dash_timer > 0.0f ? 1.45f : 0.85f * hb)) {
+                    if (dash_timer > 0.0f) {
+                        smash_obstacle(o, phys, cur_spd, o.x, kTrackH - 0.35f, 1.00f, 0.40f, 0.58f, 1.00f, 0.96f, 0.92f, "💥 撞碎倒立雪糕锥！");
+                    } else {
+                        kill_player(phys, &o);
+                    }
+                }
+            } else if (o.type == NpdObjType::Saw && !o.smashed) {
+                float r_hit = (dash_timer > 0.0f) ? 1.65f : (1.22f * hb);
+                if (std::hypot(px - o.x, py - o.y) < r_hit) {
+                    if (dash_timer > 0.0f) {
+                        smash_obstacle(o, phys, cur_spd, o.x, o.y, 1.00f, 0.40f, 0.58f, 1.00f, 0.86f, 0.28f, "💥 轰碎旋转糖果大风车！");
+                    } else {
+                        kill_player(phys, &o);
+                    }
+                }
+            } else if (o.type == NpdObjType::Pendulum && !o.flag && !o.smashed) {
+                float r_hit = (dash_timer > 0.0f) ? 1.45f : (0.92f * hb);
+                if (std::hypot(px - o.x, py - o.y) < r_hit) {
+                    if (dash_timer > 0.0f) {
+                        smash_obstacle(o, phys, cur_spd, o.x, o.y, 0.72f, 0.48f, 1.00f, 1.00f, 0.86f, 0.28f, "💥 撞飞葡萄大摆锤！！");
+                    } else {
+                        kill_player(phys, &o);
+                    }
+                }
+            } else if (o.type == NpdObjType::PatrolDrone && !o.flag && !o.smashed) {
+                float rx = (dash_timer > 0.0f) ? 1.35f : (0.82f * hb);
+                float ry = (dash_timer > 0.0f) ? 1.15f : (0.62f * hb);
+                if (std::fabs(px - o.x) < rx && std::fabs(py - o.y) < ry) {
+                    if (dash_timer > 0.0f) {
+                        smash_obstacle(o, phys, cur_spd, o.x, o.y, 1.00f, 0.86f, 0.28f, 0.72f, 0.48f, 1.00f, "💥 撞飞巡逻小蜜蜂！");
+                    } else {
+                        kill_player(phys, &o);
+                    }
+                }
+            } else if (o.type == NpdObjType::Crusher && !o.flag && !o.smashed) {
+                float rx = (dash_timer > 0.0f) ? (o.w * 0.55f + 0.65f) : ((o.w * 0.46f + 0.35f) * hb);
+                if (std::fabs(px - o.x) < rx && py > (o.y - (dash_timer > 0.0f ? 0.65f : 0.32f * hb))) {
+                    if (dash_timer > 0.0f) {
+                        smash_obstacle(o, phys, cur_spd, o.x, o.y + 0.45f, 1.00f, 0.40f, 0.58f, 1.00f, 0.96f, 0.90f, "💥 撞碎草莓砸地机！！");
+                    } else {
+                        kill_player(phys, &o);
+                    }
+                }
+            } else if (o.type == NpdObjType::LaserGate && !o.smashed) {
+                float rx = (dash_timer > 0.0f) ? 0.95f : (0.45f * hb);
+                if (std::fabs(px - o.x) < rx) {
+                    if (dash_timer > 0.0f) {
+                        smash_obstacle(o, phys, cur_spd, o.x, 1.25f, 1.00f, 0.40f, 0.58f, 0.36f, 0.92f, 1.00f, "💥 冲破激光闸门！");
+                    } else {
+                        bool laser_on = (std::sin(elapsed * o.freq * 3.14159f) > 0.15f);
+                        if (laser_on && py < 2.8f * hb) kill_player(phys, &o);
+                    }
+                }
             } else if (o.type == NpdObjType::PortalShip && std::fabs(px - o.x) < 0.9f && !ship_mode) {
                 ship_mode = true; grav = 1.0f; pvy = 2.0f;
                 sfx_queue.push_back({"sfx_overdrive", 0.85f, 1.15f});
@@ -1431,6 +1556,7 @@ public:
         if (in.next_level_pressed) { load_level(level_index + 1, phys); return; }
         if (in.cam_toggle_pressed) {
             chase_camera = !chase_camera;
+            user_cam_override = true;
             banner = chase_camera ? "🏎️ 切换：马里奥赛车 3D 追尾视角！" : "🎬 切换：3D 糖果横版视角！";
             banner_timer = 1.4f;
         }
@@ -1455,8 +1581,10 @@ public:
             fixed_accum -= kFixedDt;
             sub++;
         }
-        cam_y_spring.update(py, std::min(dt, 0.05f), 4.8f, 0.92f);
-        cam_chase_blend.update(chase_camera ? 1.0f : 0.0f, std::min(dt, 0.05f), 3.6f, 0.95f);
+        cam_y_spring.update(py, std::min(dt, 0.05f), 4.8f, 0.96f);
+        // Critically damped (zeta = 1.0) smooth cinema orbit blend: ZERO overshoot, ZERO nausea!
+        // Critically damped 1.15 Hz (~0.65s smooth cinema sweep — zero whiplash, zero overshoot!)
+        cam_chase_blend.update(chase_camera ? 1.0f : 0.0f, std::min(dt, 0.05f), 1.15f, 1.0f);
     }
 
     // Build Bright Nintendo Candy-Toon 3D World (Super Mario Wonder / Fall Guys / Kirby Style!)
@@ -1705,7 +1833,7 @@ public:
         for (const auto& o : objects) {
             if (o.x < px - 14.0f || o.x > px + 52.0f) continue;
 
-            if ((o.type == NpdObjType::Spike || o.type == NpdObjType::SpikeTop || o.type == NpdObjType::HoverSpike) && !o.flag) {
+            if ((o.type == NpdObjType::Spike || o.type == NpdObjType::SpikeTop || o.type == NpdObjType::HoverSpike) && !o.flag && !o.smashed) {
                 bool top = (o.type == NpdObjType::SpikeTop);
                 float base_y = top ? (kTrackH + 0.45f) : 0.0f;
                 Vec3f flip_rot = top ? Vec3f{3.14159f, 0.0f, 0.0f} : Vec3f{0.0f, 0.0f, 0.0f};
@@ -1724,7 +1852,7 @@ public:
                 static constexpr float lance_y[5] = {0.38f, 0.56f, 0.90f, 1.24f, 1.46f};
                 mesh3d::push_lathe(op_v, op_i, {o.x, base_y, 0.0f}, lance_r, lance_y, 5,
                                    {flip_rot.x, elapsed * 1.4f, 0.0f}, 14, coral_col, coral_em);
-            } else if (o.type == NpdObjType::Crusher && !o.flag) {
+            } else if (o.type == NpdObjType::Crusher && !o.flag && !o.smashed) {
                 float head_bot = o.y;
                 float head_h = 0.96f;
                 float shaft_top = 6.10f;
@@ -1740,7 +1868,7 @@ public:
                 mesh3d::push_ellipsoid(op_v, op_i, {o.x - o.w * 0.5f, head_bot + 0.54f, -0.28f}, {0.06f, 0.18f, 0.16f}, {0,0,0}, 10, 6, mango_col, gold_em);
                 mesh3d::push_ellipsoid(op_v, op_i, {o.x - o.w * 0.5f, head_bot + 0.54f,  0.28f}, {0.06f, 0.18f, 0.16f}, {0,0,0}, 10, 6, mango_col, gold_em);
                 mesh3d::push_obox(fx_v, fx_i, {o.x, 0.04f, 0.0f}, {o.w * 0.50f, 0.02f, 1.0f}, {0,0,0}, {1.0f, 0.44f, 0.62f, 0.30f + beat_pulse * 0.14f}, {4.0f, 0.0f, 0.0f, 0.0f});
-            } else if (o.type == NpdObjType::Pendulum && !o.flag) {
+            } else if (o.type == NpdObjType::Pendulum && !o.flag && !o.smashed) {
                 float dx = o.x - o.base_x;
                 float dy = o.base_y - o.y;
                 float ang = std::atan2(dx, dy);
@@ -1759,7 +1887,7 @@ public:
                     mesh3d::push_cylinder(op_v, op_i, {o.x + std::cos(sa) * 0.68f, o.y + std::sin(sa) * 0.68f, 0.0f},
                                           0.16f, 0.015f, 0.28f, {0, 0, sa - 1.5708f}, 8, (sp & 1) ? mango_col : coral_col, toon_mat);
                 }
-            } else if (o.type == NpdObjType::PatrolDrone && !o.flag) {
+            } else if (o.type == NpdObjType::PatrolDrone && !o.flag && !o.smashed) {
                 float flap = std::sin(elapsed * 18.0f + o.phase) * 0.42f;
                 mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.62f, 0.42f, 0.46f}, {0,0,0}, 16, 10, mango_col, toon_mat);
                 mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.44f, 0.09f, {0, 0, 1.5708f}, 18, 8, berry_col, toon_mat);
@@ -1806,7 +1934,7 @@ public:
                     mesh3d::push_torus(op_v, op_i, {o.x, o.y + o.h * 0.30f, pz}, 0.25f, 0.06f, {0,0,0}, 14, 6, peach_col, bem);
                     mesh3d::push_torus(op_v, op_i, {o.x, o.y + o.h * 0.70f, pz}, 0.25f, 0.06f, {0,0,0}, 14, 6, peach_col, bem);
                 }
-                if (!o.flag) {
+                if (!o.flag && !o.smashed) {
                     mesh3d::push_obox(fx_v, fx_i, {o.x, o.y + o.h * 0.5f, 0.0f}, {0.07f, o.h * 0.48f, 1.08f}, {0,0,0}, {1.0f, 0.62f, 0.18f, 0.48f}, {4.0f, 0.0f, 0.0f, 0.0f});
                 }
             } else if (o.type == NpdObjType::Crystal && !o.flag) {
@@ -1834,7 +1962,7 @@ public:
                 mesh3d::push_lathe(op_v, op_i, {o.x, o.y + bob, 0.0f}, mag_r, mag_y, 4, {0.3f, elapsed * 4.5f, 0.0f}, 5, berry_col, berry_em, true);
                 mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.50f, 0.048f, {elapsed * 3.5f, 0.4f, elapsed * 2.1f}, 20, 6, mango_col, gold_em);
                 mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.60f, 0.036f, {-elapsed * 2.8f, 1.4f, 0.0f}, 20, 6, coral_col, coral_em);
-            } else if (o.type == NpdObjType::Saw) {
+            } else if (o.type == NpdObjType::Saw && !o.smashed) {
                 float anchor_y = o.flag ? (kTrackH + 0.5f) : 0.0f;
                 mesh3d::push_cylinder(op_v, op_i, {o.x, (anchor_y + o.y) * 0.5f, -0.34f}, 0.12f, 0.12f, std::fabs(o.y - anchor_y) * 0.5f,
                                       {0,0,0}, 10, cream_col, toon_mat);
@@ -1846,7 +1974,7 @@ public:
                     mesh3d::push_beveled_box(op_v, op_i, {o.x + std::cos(a) * 0.86f, o.y + std::sin(a) * 0.86f, 0.0f},
                                              {0.23f, 0.09f, 0.07f}, 0.03f, {0, 0, a + 0.34f}, (t & 1) ? coral_col : mango_col, toon_mat);
                 }
-            } else if (o.type == NpdObjType::LaserGate) {
+            } else if (o.type == NpdObjType::LaserGate && !o.smashed) {
                 bool on = (std::sin(elapsed * o.freq * 3.14159f) > 0.15f);
                 mesh3d::push_beveled_box(op_v, op_i, {o.x, 0.14f, 0.0f}, {0.40f, 0.14f, 0.95f}, 0.05f, {0,0,0}, cream_col, toon_mat);
                 mesh3d::push_torus(op_v, op_i, {o.x, 0.28f, 0.0f}, 0.30f, 0.06f, {0,0,0}, 16, 6, coral_col, on ? coral_em : toon_mat);
@@ -2112,8 +2240,16 @@ public:
                                {sr.cr, sr.cg, sr.cb, al * (sr.vertical ? 0.42f : 0.48f)}, {8.0f, 0.0f, 0.0f, 0.0f});
         }
         for (const auto& d : phys.debris) {
-            mesh3d::push_beveled_box(op_v, op_i, {d.x, d.y, d.z}, {d.size, d.size * 0.65f, d.size * 0.85f}, d.size * 0.25f, {0.4f, 0.7f, 0.2f},
-                                     {d.r, d.g, d.b, 0.18f}, toon_mat);
+            float spin_t = elapsed * 8.5f + d.x * 1.3f;
+            mesh3d::push_beveled_box(op_v, op_i, {d.x, d.y, d.z}, {d.size, d.size * 0.65f, d.size * 0.85f}, d.size * 0.25f,
+                                     {spin_t, spin_t * 1.3f, spin_t * 0.7f}, {d.r, d.g, d.b, 0.18f}, toon_mat);
+        }
+        // Physically smashed 3D candy-obstacle chunks blasting forward, tumbling & bouncing off the track!
+        for (const auto& sc : smash_chunks) {
+            float al = std::clamp(sc.life / std::max(sc.max_life, 0.01f), 0.0f, 1.0f);
+            float s = sc.size * (0.35f + 0.65f * std::min(1.0f, al * 2.5f));
+            mesh3d::push_beveled_box(op_v, op_i, {sc.x, sc.y, sc.z}, {s, s * 0.72f, s * 0.85f}, s * 0.25f,
+                                     {sc.rx, sc.ry, sc.rz}, {sc.r, sc.g, sc.b, 0.16f}, toon_mat);
         }
 
         // TRUE CONTINUOUS TRIANGLE-STRIP 3D AERODYNAMIC SPEED RIBBONS (Shape 7: silky Mario-Kart slipstreams!)
@@ -2221,28 +2357,31 @@ public:
             }
         }
 
-        // 7. Smooth Spring-Blended Dual 3D Cinema Camera + Mario-Kart Boost Pull-Back Kick & Micro-Rumble!
+        // 7. Smooth Nausea-Free Spherical Orbit Camera (Side <-> Elevated Centered Mario-Kart 3D Chase Cam)
+        // Uses smoothstep azimuth rotation around the kart at constant comfortable orbit radius (zero diagonal track clipping, zero dizzy beat-zoom!)
         float blend = std::clamp(cam_chase_blend.value, 0.0f, 1.0f);
+        float s = blend * blend * (3.0f - 2.0f * blend);
         float cy = cam_y_spring.value;
-        float beat_zoom = beat_pulse * 0.26f;
         float b_kick = std::clamp(boost_fov_spring.value, 0.0f, 1.2f);
-        float sh_x = (shake > 0.005f) ? (std::sin(elapsed * 145.0f) * shake * 0.24f) : 0.0f;
-        float sh_y = (shake > 0.005f) ? (std::cos(elapsed * 172.0f) * shake * 0.22f) : 0.0f;
-        float turbo_rumble = (b_trail > 0.05f) ? (std::sin(elapsed * 95.0f) * 0.045f * b_trail) : 0.0f;
-        // During Boost: Side cam lags slightly left & widens so the kart rockets across the screen; Chase cam pulls back for 200cc speed sensation!
-        Vec3f side_eye{px + 2.3f - b_kick * 1.15f + sh_x, 3.10f + cy * 0.24f + sh_y + turbo_rumble, 12.6f - beat_zoom + b_kick * 0.75f};
-        Vec3f side_tgt{px + 3.1f + b_kick * 1.25f, 1.68f + cy * 0.24f + sh_y * 0.4f, 0.0f};
-        Vec3f chase_eye{px - 6.8f - b_kick * 1.45f + beat_zoom * 0.6f, 2.95f + cy * 0.42f + sh_y + turbo_rumble, 0.95f + sh_x * 0.5f};
-        Vec3f chase_tgt{px + 10.5f + b_kick * 2.5f, 1.75f + cy * 0.30f, 0.0f};
+        float sh_x = (shake > 0.005f) ? (std::sin(elapsed * 140.0f) * shake * 0.16f) : 0.0f;
+        float sh_y = (shake > 0.005f) ? (std::cos(elapsed * 165.0f) * shake * 0.15f) : 0.0f;
+        float turbo_rumble = (b_trail > 0.05f) ? (std::sin(elapsed * 88.0f) * 0.028f * b_trail) : 0.0f;
+
+        float theta = s * 1.5707963f; // 0 deg (Side) -> 90 deg (Centered Rear Chase)
+        float orbit_r = 12.6f * (1.0f - s) + 8.2f * s + b_kick * (0.65f * (1.0f - s) + 1.15f * s);
+        float anchor_x = px + (2.3f - b_kick * 0.85f) * (1.0f - s);
+
         out_eye = {
-            side_eye.x + (chase_eye.x - side_eye.x) * blend,
-            side_eye.y + (chase_eye.y - side_eye.y) * blend,
-            side_eye.z + (chase_eye.z - side_eye.z) * blend
+            anchor_x - std::sin(theta) * orbit_r + sh_x * (1.0f - s),
+            (3.10f + cy * 0.24f) * (1.0f - s) + (4.55f + cy * 0.42f) * s + sh_y + turbo_rumble,
+            std::cos(theta) * orbit_r + sh_x * 0.25f * s
         };
+        Vec3f side_tgt{px + 3.1f + b_kick * 0.95f, 1.68f + cy * 0.24f + sh_y * 0.3f, 0.0f};
+        Vec3f chase_tgt{px + 13.0f + b_kick * 2.0f, 1.55f + cy * 0.25f + sh_y * 0.2f, 0.0f};
         out_tgt = {
-            side_tgt.x + (chase_tgt.x - side_tgt.x) * blend,
-            side_tgt.y + (chase_tgt.y - side_tgt.y) * blend,
-            side_tgt.z + (chase_tgt.z - side_tgt.z) * blend
+            side_tgt.x + (chase_tgt.x - side_tgt.x) * s,
+            side_tgt.y + (chase_tgt.y - side_tgt.y) * s,
+            0.0f
         };
     }
 };

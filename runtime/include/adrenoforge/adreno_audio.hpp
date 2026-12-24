@@ -111,7 +111,7 @@ public:
         else if (id.find("hit_heavy") != std::string::npos)    { tp = SfxType::HeavyHit;     dur = 0.30f; }
         else if (id.find("guard_clang") != std::string::npos)  { tp = SfxType::GuardClang;   dur = 0.28f; }
         else if (id.find("overdrive") != std::string::npos)    { tp = SfxType::Overdrive;    dur = 0.58f; }
-        else if (id.find("dash") != std::string::npos)         { tp = SfxType::Dash;         dur = 0.68f; }
+        else if (id.find("dash") != std::string::npos)         { tp = SfxType::Dash;         dur = 1.45f; }
         else if (id.find("hit") != std::string::npos)          { tp = SfxType::Hit;          dur = 0.20f; }
         else if (id.find("laser") != std::string::npos)        { tp = SfxType::Laser;        dur = 0.24f; }
         else if (id.find("hurt") != std::string::npos)         { tp = SfxType::Hurt;         dur = 0.26f; }
