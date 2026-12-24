@@ -1432,7 +1432,7 @@ public:
                 }
                 sfx_queue.push_back({"sfx_crystal", 0.66f, scale_pitch});
                 emit_haptic(NpdHaptic::CrystalTick);
-                emit_burst(o.x, o.y, 0.0f, 0.18f, 0.96f, 1.0f, 12, 5.2f, 0.11f, 0.32f, -4.0f);
+                emit_burst(o.x, o.y, 0.0f, 1.00f, 0.82f, 0.12f, 14, 5.4f, 0.12f, 0.34f, -4.0f);
             } else if (o.type == NpdObjType::Shard && !o.flag && std::hypot(px - o.x, py - o.y) < (kids_mode ? 2.05f : 1.25f)) {
                 // Reward 2: Gold Star Shard!
                 o.flag = true;
@@ -1804,39 +1804,43 @@ public:
         const float beat_pulse = std::exp(-bp * 5.8f); // Sample-accurate musical kick bounce!
         const float bp_glow = 0.70f + beat_pulse * 0.55f;
 
-        // === CURATED NINTENDO CANDY-WONDERLAND PALETTE (Glossy Macaron Toy-Plastic & Satin Vinyl!) ===
-        const Vec4f cream_col   = {1.00f, 0.98f, 0.95f, 0.20f};
-        const Vec4f snow_col    = {1.00f, 1.00f, 1.00f, 0.28f};
-        const Vec4f sky_col     = {0.36f, 0.80f, 1.00f, 0.16f};
-        const Vec4f mint_col    = {0.32f, 0.92f, 0.78f, 0.16f};
-        const Vec4f mango_col   = {1.00f, 0.86f, 0.28f, 0.14f};
-        const Vec4f coral_col   = {1.00f, 0.40f, 0.58f, 0.16f};
-        const Vec4f peach_col   = {1.00f, 0.74f, 0.56f, 0.18f};
-        const Vec4f berry_col   = {0.72f, 0.48f, 1.00f, 0.16f};
+        // === CURATED NINTENDO FIGURE-GROUND PALETTE (Bold Foreground Heroes/Items/Hazards vs Dreamy Pastel Worlds!) ===
+        const Vec4f cream_col   = {1.00f, 0.98f, 0.94f, 0.20f};
+        const Vec4f snow_col    = {1.00f, 1.00f, 1.00f, 0.26f};
+        const Vec4f sky_col     = {0.22f, 0.64f, 0.96f, 0.15f}; // Richer cobalt-sky for foreground solid blocks
+        const Vec4f mint_col    = {0.16f, 0.84f, 0.66f, 0.15f}; // Deeper emerald-mint so it never melts into ice skies
+        const Vec4f mango_col   = {1.00f, 0.78f, 0.12f, 0.12f}; // Vivid honey-gold!
+        const Vec4f amber_col   = {1.00f, 0.46f, 0.06f, 0.12f}; // Rich tangerine-amber contrast accent!
+        const Vec4f coral_col   = {0.96f, 0.18f, 0.36f, 0.14f}; // Bold Nintendo danger crimson-berry (pops against all 6 biomes!)
+        const Vec4f emerald_col = {0.04f, 0.80f, 0.46f, 0.12f}; // Vivid emerald-jewel shield core
+        const Vec4f ruby_col    = {0.90f, 0.12f, 0.56f, 0.12f}; // Vivid hot-magenta ruby magnet core
+        const Vec4f peach_col   = {0.95f, 0.56f, 0.24f, 0.16f}; // Warm caramel-apricot moving blocks
+        const Vec4f berry_col   = {0.62f, 0.28f, 0.96f, 0.14f}; // Rich royal grape-berry (pendulums & portals)
         const Vec4f sakura_town = {1.00f, 0.70f, 0.84f, 0.18f};
-        const Vec4f indigo_col  = {0.48f, 0.36f, 0.82f, 0.18f}; // Cheerful royal-plum (never gloomy black!)
-        const Vec4f tire_col    = {0.30f, 0.28f, 0.46f, 0.16f}; // Velvety blueberry-slate toy rubber
-        const Vec4f ink_col     = {0.14f, 0.12f, 0.28f, 0.14f}; // Used strictly for glossy cartoon eyes & finish checks
+        const Vec4f indigo_col  = {0.36f, 0.24f, 0.70f, 0.16f}; // Deep royal plum for crisp contrast rims
+        const Vec4f tire_col    = {0.24f, 0.22f, 0.40f, 0.16f}; // Velvety blueberry-slate toy rubber
+        const Vec4f ink_col     = {0.12f, 0.10f, 0.24f, 0.14f}; // Glossy cartoon eyes & finish checks
 
-        // matType: 0=checkerboard skyway road, 2=candy toy with soft cartoon rim, 4=pastel background toy-town
+        // matType: 0=checkerboard skyway road, 2=foreground candy toy with crisp silhouette contour, 4=receding pastel background
         const Vec4f toon_mat   = {0.0f, 0.0f, 0.0f, 2.0f};
         const Vec4f town_mat   = {0.0f, 0.0f, 0.0f, 4.0f};
-        const Vec4f sky_em     = {0.22f * bp_glow, 0.88f * bp_glow, 1.20f * bp_glow, 2.0f};
-        const Vec4f gold_em    = {1.25f * bp_glow, 0.98f * bp_glow, 0.24f, 2.0f};
-        const Vec4f coral_em   = {1.30f * bp_glow, 0.32f, 0.56f, 2.0f};
-        const Vec4f mint_em    = {0.22f, 1.25f * bp_glow, 0.82f * bp_glow, 2.0f};
-        const Vec4f berry_em   = {0.96f * bp_glow, 0.44f, 1.35f * bp_glow, 2.0f};
-        const Vec4f orange_em  = {1.30f, 0.66f, 0.24f, 2.0f};
+        const Vec4f sky_em     = {0.16f * bp_glow, 0.72f * bp_glow, 1.05f * bp_glow, 2.0f};
+        const Vec4f gold_em    = {1.15f * bp_glow, 0.80f * bp_glow, 0.10f, 2.0f};
+        const Vec4f amber_em   = {1.18f * bp_glow, 0.48f * bp_glow, 0.06f, 2.0f};
+        const Vec4f coral_em   = {1.20f * bp_glow, 0.18f, 0.36f, 2.0f};
+        const Vec4f mint_em    = {0.10f, 1.05f * bp_glow, 0.62f * bp_glow, 2.0f};
+        const Vec4f berry_em   = {0.88f * bp_glow, 0.22f, 1.15f * bp_glow, 2.0f};
+        const Vec4f orange_em  = {1.20f, 0.56f, 0.14f, 2.0f};
 
         // Biome accent bumper, arch & road deck colors (6 completely distinct Nintendo worlds!)
         Vec4f rail_col = coral_col;
         Vec4f arch_col = sky_col;
-        Vec4f deck_col = {0.99f, 0.96f, 0.93f, 0.16f}; // Ch.1 Vanilla-Cream Candy Skyway
-        if (m.biome == 1)      { rail_col = mango_col; arch_col = peach_col; deck_col = {0.98f, 0.85f, 0.64f, 0.22f}; } // Ch.2 Wooden Pier Boardwalk
-        else if (m.biome == 2) { rail_col = berry_col; arch_col = sakura_town; deck_col = {0.99f, 0.90f, 0.97f, 0.16f}; } // Ch.3 Cotton-Candy Cloud Bridge
-        else if (m.biome == 3) { rail_col = mint_col;  arch_col = sky_col;   deck_col = {0.82f, 0.99f, 0.96f, 0.10f}; } // Ch.4 Glacial Mint-Ice Crystal Road
-        else if (m.biome == 4) { rail_col = coral_col; arch_col = berry_col; deck_col = {0.46f, 0.38f, 0.78f, 0.14f}; } // Ch.5 Starlight Galaxy Glass Highway
-        else if (m.biome == 5) { rail_col = mango_col; arch_col = berry_col; deck_col = {0.99f, 0.98f, 0.95f, 0.10f}; } // Ch.6 7-Color Rainbow Prism Road
+        Vec4f deck_col = {0.96f, 0.93f, 0.89f, 0.18f}; // Ch.1 Warm Vanilla-Biscuit Skyway (calmer glare -> kart & gold gems POP!)
+        if (m.biome == 1)      { rail_col = mango_col; arch_col = peach_col; deck_col = {0.94f, 0.80f, 0.58f, 0.22f}; } // Ch.2 Wooden Pier Boardwalk
+        else if (m.biome == 2) { rail_col = berry_col; arch_col = sakura_town; deck_col = {0.96f, 0.87f, 0.94f, 0.16f}; } // Ch.3 Cotton-Candy Cloud Bridge
+        else if (m.biome == 3) { rail_col = mint_col;  arch_col = sky_col;   deck_col = {0.78f, 0.95f, 0.93f, 0.12f}; } // Ch.4 Glacial Mint-Ice Crystal Road
+        else if (m.biome == 4) { rail_col = coral_col; arch_col = berry_col; deck_col = {0.42f, 0.34f, 0.72f, 0.14f}; } // Ch.5 Starlight Galaxy Glass Highway
+        else if (m.biome == 5) { rail_col = mango_col; arch_col = berry_col; deck_col = {0.96f, 0.95f, 0.91f, 0.12f}; } // Ch.6 7-Color Rainbow Prism Road
 
         // 1. Biome-Specific 3D Skyway Deck + Rounded Bumper Rails!
         mesh3d::push_obox(op_v, op_i, {px + 18.0f, -0.26f, 0.0f}, {56.0f, 0.26f, 3.20f}, {0,0,0},
@@ -1846,7 +1850,7 @@ public:
         mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f, -0.02f, -2.76f}, {56.0f, 0.22f, 0.34f}, 0.09f, {0,0,0}, rail_col, toon_mat);
         mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f,  0.14f,  2.46f}, {56.0f, 0.06f + beat_pulse * 0.015f, 0.10f}, 0.025f, {0,0,0}, mango_col, gold_em);
         mesh3d::push_beveled_box(op_v, op_i, {px + 18.0f,  0.14f, -2.46f}, {56.0f, 0.06f + beat_pulse * 0.015f, 0.10f}, 0.025f, {0,0,0}, mango_col, gold_em);
-        mesh3d::push_obox(op_v, op_i, {px + 18.0f, -0.82f, 0.0f}, {56.0f, 0.32f, 2.15f}, {0,0,0}, arch_col, toon_mat);
+        mesh3d::push_obox(op_v, op_i, {px + 18.0f, -0.82f, 0.0f}, {56.0f, 0.32f, 2.15f}, {0,0,0}, arch_col, town_mat);
         // Cheerful Mario-Kart striped racing curbs & center road tiles pulsing on every beat!
         float coil0 = std::floor(px / 4.0f) * 4.0f;
         for (float kx = coil0 - 12.0f; kx <= coil0 + 52.0f; kx += 4.0f) {
@@ -1854,35 +1858,46 @@ public:
             Vec4f curb_c = (ci & 1) ? snow_col : rail_col;
             mesh3d::push_beveled_box(op_v, op_i, {kx, 0.06f,  2.42f}, {1.85f, 0.06f, 0.22f}, 0.025f, {0,0,0}, curb_c, toon_mat);
             mesh3d::push_beveled_box(op_v, op_i, {kx, 0.06f, -2.42f}, {1.85f, 0.06f, 0.22f}, 0.025f, {0,0,0}, curb_c, toon_mat);
-            mesh3d::push_beveled_box(op_v, op_i, {kx, 0.02f, 0.0f}, {0.58f, 0.03f, 0.68f}, 0.02f, {0,0,0}, arch_col, toon_mat);
+            mesh3d::push_beveled_box(op_v, op_i, {kx, 0.02f, 0.0f}, {0.58f, 0.03f, 0.68f}, 0.02f, {0,0,0}, arch_col, town_mat);
             mesh3d::push_beveled_box(op_v, op_i, {kx, 0.055f, 0.0f}, {0.22f, 0.015f, 0.42f}, 0.01f, {0,0,0}, (m.biome == 5) ? mango_col : mint_col, (m.biome == 5) ? gold_em : mint_em);
         }
 
-        // 2. Biome-Themed Overhead Track Arches (Candy Balloons / Pier Lanterns / Cloud Rings / Ice Crystals / Starlight / Royal Crowns!)
+        // 2. Biome-Themed Track Arches (In Side Cam, keep near-camera z=+3.15f low so ZERO poles obstruct the kart or hazards!)
+        float chase_v = std::clamp(cam_chase_blend.value, 0.0f, 1.0f);
         float arch0 = std::floor(px / 15.0f) * 15.0f;
         for (float ax = arch0 - 15.0f; ax <= arch0 + 60.0f; ax += 15.0f) {
-            mesh3d::push_cylinder(op_v, op_i, {ax, -9.5f, -2.1f}, 0.46f, 0.46f, 8.8f, {0,0,0}, 10, cream_col, toon_mat);
-            mesh3d::push_cylinder(op_v, op_i, {ax, -9.5f,  2.1f}, 0.46f, 0.46f, 8.8f, {0,0,0}, 10, cream_col, toon_mat);
-            mesh3d::push_cylinder(op_v, op_i, {ax, 3.05f, -3.15f}, 0.26f, 0.26f, 3.10f, {0,0,0}, 12, arch_col, toon_mat);
-            mesh3d::push_cylinder(op_v, op_i, {ax, 3.05f,  3.15f}, 0.26f, 0.26f, 3.10f, {0,0,0}, 12, arch_col, toon_mat);
-            mesh3d::push_torus(op_v, op_i, {ax, 1.55f, -3.15f}, 0.30f, 0.07f, {0,0,0}, 14, 6, mango_col, toon_mat);
-            mesh3d::push_torus(op_v, op_i, {ax, 1.55f,  3.15f}, 0.30f, 0.07f, {0,0,0}, 14, 6, mango_col, toon_mat);
-            mesh3d::push_beveled_box(op_v, op_i, {ax, 6.18f, 0.0f}, {0.34f, 0.28f, 3.55f}, 0.12f, {0,0,0}, cream_col, toon_mat);
-            float pop_r = 0.42f + beat_pulse * 0.08f;
+            mesh3d::push_cylinder(op_v, op_i, {ax, -9.5f, -2.1f}, 0.46f, 0.46f, 8.8f, {0,0,0}, 10, cream_col, town_mat);
+            mesh3d::push_cylinder(op_v, op_i, {ax, -9.5f,  2.1f}, 0.46f, 0.46f, 8.8f, {0,0,0}, 10, cream_col, town_mat);
+            // Far-side grand arch pillar (always visible behind track!)
+            mesh3d::push_cylinder(op_v, op_i, {ax, 3.05f, -3.15f}, 0.24f, 0.24f, 3.10f, {0,0,0}, 12, arch_col, town_mat);
+            mesh3d::push_torus(op_v, op_i, {ax, 1.55f, -3.15f}, 0.28f, 0.065f, {0,0,0}, 14, 6, mango_col, town_mat);
+            float pop_r = 0.40f + beat_pulse * 0.07f;
+            if (chase_v > 0.35f) {
+                // Full overhead archway in 3D Mario-Kart Chase Cam!
+                mesh3d::push_cylinder(op_v, op_i, {ax, 3.05f,  3.15f}, 0.24f, 0.24f, 3.10f, {0,0,0}, 12, arch_col, town_mat);
+                mesh3d::push_torus(op_v, op_i, {ax, 1.55f,  3.15f}, 0.28f, 0.065f, {0,0,0}, 14, 6, mango_col, town_mat);
+                mesh3d::push_beveled_box(op_v, op_i, {ax, 6.18f, 0.0f}, {0.32f, 0.26f, 3.55f}, 0.12f, {0,0,0}, cream_col, town_mat);
+            } else {
+                // Sleek low trackside bollard on the near side in Side Cam (crystal-clear sightline!)
+                mesh3d::push_cylinder(op_v, op_i, {ax, 0.42f, 3.15f}, 0.16f, 0.18f, 0.42f, {0,0,0}, 10, cream_col, town_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {ax, 0.92f, 3.15f}, {0.22f, 0.22f, 0.22f}, {0,0,0}, 10, 6, mango_col, town_mat);
+            }
             if (m.biome == 3) {
                 // Crystal Ice Arch Toppers
-                static constexpr float ic_r[3] = {0.01f, 0.36f, 0.01f};
-                static constexpr float ic_y[3] = {-0.52f, 0.0f, 0.52f};
-                mesh3d::push_lathe(op_v, op_i, {ax, 6.55f, -3.15f}, ic_r, ic_y, 3, {0, elapsed * 1.4f, 0}, 6, mint_col, mint_em, true);
-                mesh3d::push_lathe(op_v, op_i, {ax, 6.55f,  3.15f}, ic_r, ic_y, 3, {0, -elapsed * 1.4f, 0}, 6, sky_col, sky_em, true);
+                static constexpr float ic_r[3] = {0.01f, 0.34f, 0.01f};
+                static constexpr float ic_y[3] = {-0.50f, 0.0f, 0.50f};
+                mesh3d::push_lathe(op_v, op_i, {ax, 6.55f, -3.15f}, ic_r, ic_y, 3, {0, elapsed * 1.4f, 0}, 6, mint_col, town_mat, true);
+                if (chase_v > 0.35f) mesh3d::push_lathe(op_v, op_i, {ax, 6.55f, 3.15f}, ic_r, ic_y, 3, {0, -elapsed * 1.4f, 0}, 6, sky_col, town_mat, true);
             } else if (m.biome == 5) {
                 // Royal Rainbow Crown Arch Toppers
-                mesh3d::push_torus(op_v, op_i, {ax, 6.65f, 0.0f}, 0.52f, 0.12f, {0, elapsed * 1.2f, 0}, 16, 6, mango_col, gold_em);
-                mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.55f, -3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 10, 6, mango_col, gold_em);
-                mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.55f,  3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 10, 6, coral_col, coral_em);
+                if (chase_v > 0.35f) {
+                    mesh3d::push_torus(op_v, op_i, {ax, 6.65f, 0.0f}, 0.52f, 0.12f, {0, elapsed * 1.2f, 0}, 16, 6, mango_col, gold_em);
+                    mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.55f, 3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 10, 6, coral_col, town_mat);
+                }
+                mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.55f, -3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 10, 6, mango_col, town_mat);
             } else {
-                mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.45f, -3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 12, 7, coral_col, (m.biome == 4) ? coral_em : toon_mat);
-                mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.45f,  3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 12, 7, mango_col, (m.biome == 1 || m.biome == 4) ? gold_em : toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.45f, -3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 12, 7, coral_col, town_mat);
+                if (chase_v > 0.35f) mesh3d::push_ellipsoid(op_v, op_i, {ax, 6.45f, 3.15f}, {pop_r, pop_r, pop_r}, {0,0,0}, 12, 7, mango_col, town_mat);
             }
         }
 
@@ -2173,9 +2188,9 @@ public:
                 mesh3d::push_beveled_box(op_v, op_i, {o.x, piston_y, 0.0f}, {0.72f, 0.09f, 0.66f}, 0.045f, {0,0,0}, pad_c, pad_e);
                 mesh3d::push_torus(op_v, op_i, {o.x, piston_y + 0.09f, 0.0f}, 0.44f, 0.055f, {0,0,0}, 18, 6, snow_col, pad_e);
             } else if (o.type == NpdObjType::Orb && !o.flag) {
-                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.28f, 0.28f, 0.28f}, {0,0,0}, 14, 8, mango_col, gold_em);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.56f, 0.065f, {elapsed * 2.8f, elapsed * 3.4f, 0.0f}, 20, 8, snow_col, toon_mat);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.70f, 0.055f, {-elapsed * 2.2f, 1.1f, elapsed * 2.6f}, 22, 8, mango_col, gold_em);
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y, 0.0f}, {0.32f, 0.32f, 0.32f}, {0,0,0}, 14, 8, amber_col, amber_em);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.58f, 0.075f, {elapsed * 2.8f, elapsed * 3.4f, 0.0f}, 20, 8, snow_col, toon_mat);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y, 0.0f}, 0.74f, 0.065f, {-elapsed * 2.2f, 1.1f, elapsed * 2.6f}, 22, 8, indigo_col, toon_mat);
             } else if (o.type == NpdObjType::Barrier || o.type == NpdObjType::BossNode) {
                 Vec4f bem = (o.type == NpdObjType::BossNode) ? coral_em : orange_em;
                 for (float pz : {-1.25f, 1.25f}) {
@@ -2187,30 +2202,37 @@ public:
                     mesh3d::push_obox(fx_v, fx_i, {o.x, o.y + o.h * 0.5f, 0.0f}, {0.07f, o.h * 0.48f, 1.08f}, {0,0,0}, {1.0f, 0.62f, 0.18f, 0.48f}, {4.0f, 0.0f, 0.0f, 0.0f});
                 }
             } else if (o.type == NpdObjType::Crystal && !o.flag) {
+                // High-contrast Warm Honey-Gold Star-Gem + Tangerine-Amber Orbit Ring (POPS against blue sky, clouds, ice & galaxy!)
                 float bob = std::sin(elapsed * 5.2f + o.phase) * 0.11f;
-                static constexpr float cry_r[3] = {0.005f, 0.23f, 0.005f};
-                static constexpr float cry_y[3] = {-0.32f, 0.00f, 0.32f};
+                static constexpr float cry_r[3] = {0.008f, 0.29f, 0.008f};
+                static constexpr float cry_y[3] = {-0.38f, 0.00f, 0.38f};
                 mesh3d::push_lathe(op_v, op_i, {o.x, o.y + bob, 0.0f}, cry_r, cry_y, 3,
-                                   {0.0f, elapsed * 4.2f + o.phase, 0.0f}, 6, sky_col, sky_em, true);
+                                   {0.0f, elapsed * 4.2f + o.phase, 0.0f}, 6, mango_col, gold_em, true);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.38f, 0.048f,
+                                   {1.15f, elapsed * 3.4f + o.phase, 0.35f}, 16, 6, amber_col, toon_mat);
             } else if (o.type == NpdObjType::Shard && !o.flag) {
+                // Grand Collectible Sun-Star: Fiery Amber-Gold Gem + Crimson-Berry Contrast Halo + Crisp White Ring!
                 float bob = std::sin(elapsed * 5.0f + o.x) * 0.16f;
-                static constexpr float gem_r[4] = {0.005f, 0.36f, 0.24f, 0.005f};
-                static constexpr float gem_y[4] = {-0.48f, 0.02f, 0.24f, 0.48f};
+                static constexpr float gem_r[4] = {0.008f, 0.42f, 0.28f, 0.008f};
+                static constexpr float gem_y[4] = {-0.54f, 0.02f, 0.26f, 0.54f};
                 mesh3d::push_lathe(op_v, op_i, {o.x, o.y + bob, 0.0f}, gem_r, gem_y, 4,
-                                   {0.25f, elapsed * 3.6f, 0.0f}, 6, mango_col, gold_em, true);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.54f, 0.042f, {1.2f, elapsed * 2.8f, 0.4f}, 20, 6, snow_col, gold_em);
+                                   {0.25f, elapsed * 3.6f, 0.0f}, 6, amber_col, gold_em, true);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.62f, 0.068f, {1.2f, elapsed * 2.8f, 0.4f}, 20, 6, coral_col, toon_mat);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.48f, 0.046f, {-0.8f, -elapsed * 3.2f, 0.6f}, 18, 6, snow_col, toon_mat);
             } else if (o.type == NpdObjType::ShieldPickup && !o.flag) {
+                // Bold Emerald-Jewel Bubble Shield + Deep Plum Contrast Ring + Crisp White Ring (NEVER blends into sky!)
                 float bob = std::sin(elapsed * 4.6f + o.x) * 0.15f;
-                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y + bob, 0.0f}, {0.28f, 0.28f, 0.28f}, {0,0,0}, 14, 8, mint_col, mint_em);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.48f, 0.052f, {elapsed * 3.2f, elapsed * 2.0f, 0.0f}, 20, 6, snow_col, mint_em);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.58f, 0.036f, {-elapsed * 2.4f, 1.57f, elapsed * 2.8f}, 20, 6, mint_col, toon_mat);
+                mesh3d::push_ellipsoid(op_v, op_i, {o.x, o.y + bob, 0.0f}, {0.34f, 0.34f, 0.34f}, {0,0,0}, 14, 8, emerald_col, mint_em);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.54f, 0.064f, {elapsed * 3.2f, elapsed * 2.0f, 0.0f}, 20, 6, snow_col, toon_mat);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.66f, 0.058f, {-elapsed * 2.4f, 1.57f, elapsed * 2.8f}, 20, 6, indigo_col, toon_mat);
             } else if (o.type == NpdObjType::MagnetPickup && !o.flag) {
+                // Vivid Ruby-Magenta Star Magnet + Honey-Gold & Deep Plum Rings!
                 float bob = std::sin(elapsed * 5.2f + o.x) * 0.15f;
-                static constexpr float mag_r[4] = {0.01f, 0.32f, 0.19f, 0.01f};
-                static constexpr float mag_y[4] = {-0.40f, 0.00f, 0.24f, 0.40f};
-                mesh3d::push_lathe(op_v, op_i, {o.x, o.y + bob, 0.0f}, mag_r, mag_y, 4, {0.3f, elapsed * 4.5f, 0.0f}, 5, berry_col, berry_em, true);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.50f, 0.048f, {elapsed * 3.5f, 0.4f, elapsed * 2.1f}, 20, 6, mango_col, gold_em);
-                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.60f, 0.036f, {-elapsed * 2.8f, 1.4f, 0.0f}, 20, 6, coral_col, coral_em);
+                static constexpr float mag_r[4] = {0.01f, 0.36f, 0.22f, 0.01f};
+                static constexpr float mag_y[4] = {-0.46f, 0.00f, 0.26f, 0.46f};
+                mesh3d::push_lathe(op_v, op_i, {o.x, o.y + bob, 0.0f}, mag_r, mag_y, 4, {0.3f, elapsed * 4.5f, 0.0f}, 5, ruby_col, berry_em, true);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.56f, 0.060f, {elapsed * 3.5f, 0.4f, elapsed * 2.1f}, 20, 6, mango_col, gold_em);
+                mesh3d::push_torus(op_v, op_i, {o.x, o.y + bob, 0.0f}, 0.68f, 0.052f, {-elapsed * 2.8f, 1.4f, 0.0f}, 20, 6, indigo_col, toon_mat);
             } else if (o.type == NpdObjType::Saw && !o.smashed) {
                 float anchor_y = o.flag ? (kTrackH + 0.5f) : 0.0f;
                 mesh3d::push_cylinder(op_v, op_i, {o.x, (anchor_y + o.y) * 0.5f, -0.34f}, 0.12f, 0.12f, std::fabs(o.y - anchor_y) * 0.5f,
@@ -2267,11 +2289,28 @@ public:
             }
         }
 
-        // 4. ADORABLE 3D MARIO-KART "MOCHI-KART" + 5 DRESS-UP SKINS + HANG-GLIDER WINGS!
+        // 4. ADORABLE 3D MARIO-KART "MOCHI-KART" + 5 DRESS-UP SKINS + HANG-GLIDER WINGS + CONTACT SHADOW!
         if (!dead) {
-            const Vec4f sakura_col = {1.00f, 0.68f, 0.82f, 0.18f};
-            const Vec4f strawb_col = {1.00f, 0.42f, 0.64f, 0.16f};
-            const Vec4f lav_col    = {0.78f, 0.56f, 1.00f, 0.16f};
+            const Vec4f sakura_col = {1.00f, 0.56f, 0.76f, 0.16f};
+            const Vec4f strawb_col = {0.98f, 0.24f, 0.52f, 0.14f}; // Richer juicy strawberry-rose hero body (pops against all skies!)
+            const Vec4f lav_col    = {0.66f, 0.36f, 0.98f, 0.14f};
+
+            // Dynamic 3D Ground Contact Drop Shadow (anchors hero kart & makes jump landing height crystal-clear!)
+            if (grav > 0.0f) {
+                float shadow_y = 0.0f;
+                for (const auto& o : objects) {
+                    if (o.type != NpdObjType::Block && o.type != NpdObjType::MovingBlock) continue;
+                    if (px + 0.45f > o.x && px - 0.45f < o.x + o.w) {
+                        float deck = o.y + o.h;
+                        if (deck <= py - 0.32f && deck > shadow_y) shadow_y = deck;
+                    }
+                }
+                float h_air = std::clamp(py - 0.55f - shadow_y, 0.0f, 4.5f);
+                float sh_s = std::max(0.38f, 1.0f - h_air * 0.14f);
+                // Soft plum-violet contact oval (matType=1.0: no road tile, no outline, crisp contact grounding!)
+                mesh3d::push_cylinder(op_v, op_i, {px, shadow_y + 0.024f, 0.0f}, 0.78f * sh_s, 0.78f * sh_s, 0.014f,
+                                      {0, 0, 0}, 16, {0.26f, 0.20f, 0.46f, 0.90f}, {0.0f, 0.0f, 0.0f, 1.0f});
+            }
 
             // Pick each skin's signature Mario-Kart body & trim palette!
             Vec4f kart_col = strawb_col;

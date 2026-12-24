@@ -339,7 +339,7 @@ public class HudOverlayView extends View {
         tmpPath.lineTo(cx, cy + r);
         tmpPath.lineTo(cx - r * 0.78f, cy - r * 0.12f);
         tmpPath.close();
-        pFill.setShader(new LinearGradient(cx - r, cy - r, cx + r, cy + r, Color.rgb(135, 245, 255), SKY_BOT, Shader.TileMode.CLAMP));
+        pFill.setShader(new LinearGradient(cx - r, cy - r, cx + r, cy + r, Color.rgb(255, 236, 95), Color.rgb(255, 138, 12), Shader.TileMode.CLAMP));
         c.drawPath(tmpPath, pFill);
         pFill.setShader(null);
         // White top-left facet

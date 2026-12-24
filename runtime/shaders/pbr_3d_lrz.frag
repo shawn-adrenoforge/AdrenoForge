@@ -218,45 +218,58 @@ void main() {
         }
 
         // 3-Band Quantized Pixar/Nintendo Cel-Shading (Warm sunlit top -> Pure candy mid -> Airy rose-lavender shadow!)
+        bool isBgProp = (matType > 3.5);
+        bool isHeroOrItem = (matType > 1.5 && matType < 3.5);
         float ndl = dot(N, Ldir) * 0.5 + 0.5;
         float litFactor = ndl * (0.48 + 0.52 * shadow);
         float bandHigh = smoothstep(0.72, 0.77, litFactor);
         float bandMid  = smoothstep(0.40, 0.47, litFactor);
 
         // Airy rose-periwinkle shadow (keeps yellows warm apricot-honey instead of muddy olive-green!)
-        vec3 shadowTint = vec3(0.78, 0.74, 0.94);
+        vec3 shadowTint = isBgProp ? vec3(0.86, 0.84, 0.96) : vec3(0.70, 0.65, 0.88);
         vec3 midTint    = vec3(0.99, 0.99, 1.00);
-        vec3 sunTint    = vec3(1.13, 1.11, 1.05);
+        vec3 sunTint    = isBgProp ? vec3(1.05, 1.04, 1.01) : vec3(1.12, 1.10, 1.04);
         vec3 celLight   = mix(shadowTint, mix(midTint, sunTint, bandHigh), bandMid);
+
+        // Gently desaturate background scenery (~30%) so foreground kart, collectibles & hazards POP immediately!
+        if (isBgProp) {
+            float luma = dot(albedo, vec3(0.299, 0.587, 0.114));
+            albedo = mix(albedo, vec3(luma), 0.30);
+        } else if (matType < 0.5) {
+            // Calm road glare slightly (~6%) so white track never washes out the kart or collectibles
+            albedo *= 0.94;
+        }
 
         // Crisp glossy candy/toy-plastic specular highlight pill (Kirby / Mario Wonder shine!)
         vec3 H = normalize(V + Ldir);
         float ndh = max(dot(N, H), 0.0);
         float specThresh = mix(0.88, 0.96, rough);
         float candySpec = smoothstep(specThresh, specThresh + 0.025, ndh) * (0.48 + 0.52 * shadow) * (1.0 - rough * 0.62);
+        if (isBgProp) candySpec *= 0.25;
 
         // Soft bright sky bounce rim-light (shifts to joyful pastel peach-gold sparkle during Super Boost!)
         float ndv = max(dot(N, V), 0.0);
         float rim = smoothstep(0.62, 0.86, 1.0 - ndv) * max(N.y * 0.5 + 0.5, 0.28);
         vec3 rimCol = mix(vec3(0.92, 0.97, 1.00), vec3(1.00, 0.88, 0.52), boostI);
 
-        vec3 color = albedo * celLight + vec3(1.0, 0.99, 0.96) * candySpec * (0.50 + boostI * 0.24) + rimCol * rim * (0.28 + boostI * 0.40);
+        vec3 color = albedo * celLight + vec3(1.0, 0.99, 0.96) * candySpec * (0.50 + boostI * 0.24) + rimCol * rim * (isBgProp ? 0.10 : (0.26 + boostI * 0.38));
 
-        // Clean additive candy glow for crystals, gems, rings & road speed-streaks
-        color += em * (0.34 + boostI * 0.26);
+        // Clean additive candy glow for crystals, gems, rings & road speed-streaks (restrained so core stays saturated!)
+        color += em * (isBgProp ? 0.18 : (0.28 + boostI * 0.22));
 
-        // Hue-harmonized soft Nintendo figurine silhouette rim (ZERO harsh dirty black crust!)
-        if (matType > 1.5 && matType < 3.5 && inWorldPos.z > -8.0 && length(em) < 0.8) {
-            float inkEdge = smoothstep(0.26, 0.12, ndv);
-            vec3 softInk = max(color * vec3(0.56, 0.48, 0.72), vec3(0.24, 0.19, 0.42));
-            color = mix(color, softInk, inkEdge * 0.54);
+        // Crisp Nintendo figurine silhouette contour on ALL foreground gameplay objects (INCLUDING glowing coins, powerups & hazards!)
+        if (isHeroOrItem && inWorldPos.z > -8.0) {
+            float inkEdge = smoothstep(0.32, 0.13, ndv);
+            vec3 softInk = max(albedo * vec3(0.36, 0.26, 0.50), vec3(0.16, 0.11, 0.30));
+            color = mix(color, softInk, inkEdge * 0.72);
         }
 
-        // Gentle dreamy pastel sky-peach atmospheric depth fade for distant toy-town towers
+        // True atmospheric depth separation: push background scenery softly into dreamy sky haze while keeping foreground razor-sharp!
         float camDist = length(uScene.cameraPosAndTime.xyz - inWorldPos);
-        float fogAmt = clamp((camDist - 18.0) / 56.0, 0.0, 0.48);
-        vec3 baseSkyFog = clamp(uScene.fogColorAndDensity.rgb * 1.15, vec3(0.68, 0.86, 0.99), vec3(1.0));
-        vec3 skyFog = mix(baseSkyFog, vec3(1.00, 0.94, 0.96), 0.20);
+        float fogAmt = isBgProp ? clamp(0.30 + (camDist - 14.0) / 52.0, 0.30, 0.62)
+                                : clamp((camDist - 24.0) / 68.0, 0.0, 0.32);
+        vec3 baseSkyFog = clamp(uScene.fogColorAndDensity.rgb * 1.12, vec3(0.68, 0.86, 0.99), vec3(1.0));
+        vec3 skyFog = mix(baseSkyFog, vec3(1.00, 0.94, 0.96), 0.18);
         color = mix(color, skyFog, fogAmt);
 
         // Vibrant Nintendo sRGB output (preserves bright candy saturation!)
